@@ -1,7 +1,7 @@
 # Configuration
 
 Everything is configured through environment variables. The web layer reads them once,
-when the process starts. `.env.example` is the template for a local `.env`.
+when the process starts. `env.example` is the template for a local `.env`.
 
 ## Extraction and web interface
 

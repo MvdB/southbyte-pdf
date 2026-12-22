@@ -118,6 +118,6 @@ Extra `ocr` ist mehrere GB groß — die Dauer vorher abstimmen.
 - `dataclass` für Options- und Konfigurationsobjekte, keine losen dicts in öffentlichen APIs.
 - Kommentare sind selten — Namen sollen sich selbst erklären. Kommentiert wird nur ein
   nicht offensichtliches *Warum*.
-- Eine neue Umgebungsvariable gehört in `docs/configuration.md` und in `.env.example`.
+- Eine neue Umgebungsvariable gehört in `docs/configuration.md` und in `env.example`.
 - Nie Beispiel-PDFs committen — `samples/*` ist gitignoriert, weil die Dateien
   urheberrechtlich geschützt sein können.
