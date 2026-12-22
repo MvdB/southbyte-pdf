@@ -50,7 +50,7 @@ pip install -e ".[ocr]"
 southbyte-pdf scanned.pdf -o out --ocr --ocr-lang de,en
 ```
 
-The web interface with upload, job list and downloads:
+The web interface with upload, job list and downloads ([what it looks like](docs/web-ui.md)):
 
 ```bash
 OUTPUT_DIR=./data/out uvicorn southbyte_pdf.web.app:app --port 8080     # then open http://127.0.0.1:8080
@@ -116,6 +116,7 @@ requests are welcome ([CONTRIBUTING.md](CONTRIBUTING.md)); nobody is on call for
 | | |
 |---|---|
 | [docs/configuration.md](docs/configuration.md) | Every environment variable, the optional extras, single container against sidecar layout, the compose overlays |
+| [docs/web-ui.md](docs/web-ui.md) | The web interface with a screenshot: what each control does, the job list, the same steps through the API |
 | [docs/architecture.md](docs/architecture.md) | Modules, the web job flow, the design rules a change has to respect, the enrichment layer |
 | [docs/offline-ocr.md](docs/offline-ocr.md) | Warming the model caches and running OCR with `--network none`, with the three things that went wrong on the way |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability, built-in mitigations and what is not mitigated |
