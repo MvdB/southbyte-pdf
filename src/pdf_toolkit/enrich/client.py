@@ -25,9 +25,16 @@ class LLMConfig:
     timeout: float = 120.0
 
     @classmethod
-    def from_env(cls) -> "LLMConfig":
+    def from_env(cls, base_url: str | None = None) -> "LLMConfig":
+        # No provider default: an unset endpoint must fail loudly rather than
+        # silently send document content to a public cloud.
+        resolved_url = base_url or os.environ.get("LLM_BASE_URL") or None
+        if resolved_url is None:
+            raise ValueError(
+                "LLM endpoint not configured; set $LLM_BASE_URL or pass base_url explicitly"
+            )
         return cls(
-            base_url=os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1"),
+            base_url=resolved_url,
             # vLLM / Ollama / LM Studio accept any non-empty string; "EMPTY" is the convention.
             api_key=os.environ.get("LLM_API_KEY", "EMPTY"),
             chat_model=os.environ.get("LLM_MODEL"),

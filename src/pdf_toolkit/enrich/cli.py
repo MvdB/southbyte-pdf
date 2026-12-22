@@ -70,17 +70,18 @@ def main(argv: list[str] | None = None) -> int:
         limit=args.limit,
         write_markdown=args.markdown,
     )
-    config = LLMConfig.from_env()
-    if args.base_url:
-        config.base_url = args.base_url
-    if args.api_key:
-        config.api_key = args.api_key
-    if args.model:
-        config.chat_model = args.model
-    if args.embedding_model:
-        config.embedding_model = args.embedding_model
-    if args.vlm_model:
-        config.vlm_model = args.vlm_model
+    # Chunk-only runs need no endpoint, so only resolve the config when an LLM is involved.
+    config: LLMConfig | None = None
+    if opts.requires_llm():
+        config = LLMConfig.from_env(base_url=args.base_url)
+        if args.api_key:
+            config.api_key = args.api_key
+        if args.model:
+            config.chat_model = args.model
+        if args.embedding_model:
+            config.embedding_model = args.embedding_model
+        if args.vlm_model:
+            config.vlm_model = args.vlm_model
 
     out = enrich(args.json_path, opts, config=config)
     print(f"wrote {out}")
