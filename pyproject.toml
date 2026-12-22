@@ -1,7 +1,11 @@
 [project]
-name = "pdf-toolkit"
-version = "0.1.0"
-description = "Sample wrapper around opendataloader-pdf for layout-aware PDF extraction, with CLI and FastAPI UI."
+name = "southbyte-pdf"
+dynamic = ["version"]
+description = "Layout-aware PDF extraction into Markdown and structured JSON, with CLI, web UI and optional LLM enrichment."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "southbyte" }]
 requires-python = ">=3.10"
 dependencies = [
     "opendataloader-pdf>=2.2.1",
@@ -26,15 +30,18 @@ dev = [
 ]
 
 [project.scripts]
-pdf-toolkit = "pdf_toolkit.cli:main"
-pdf-toolkit-enrich = "pdf_toolkit.enrich.cli:main"
+southbyte-pdf = "southbyte_pdf.cli:main"
+southbyte-pdf-enrich = "southbyte_pdf.enrich.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "src/southbyte_pdf/__init__.py"
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/pdf_toolkit"]
+packages = ["src/southbyte_pdf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

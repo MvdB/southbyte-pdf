@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 
 mkdir -p "${INPUT_DIR:-/data/in}" "${OUTPUT_DIR:-/data/out}"
 
 HYBRID_PID=""
-# Spawn the hybrid backend iff OCR is on and no external URL was provided.
-# Setting HYBRID_URL externally (e.g. via docker-compose sidecar) skips this.
+# Das Hybrid-Backend nur starten, wenn OCR an ist und keine externe URL gesetzt wurde.
+# Ein von außen gesetztes HYBRID_URL (etwa der Sidecar aus docker-compose) überspringt das.
 if [[ "${ENABLE_OCR:-false}" == "true" && -z "${HYBRID_URL:-}" ]]; then
   echo "[entrypoint] starting opendataloader-pdf-hybrid on port ${HYBRID_PORT:-5002}"
   cmd=(opendataloader-pdf-hybrid --port "${HYBRID_PORT:-5002}" --force-ocr --ocr-lang "${OCR_LANG:-en}")
@@ -25,4 +26,4 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-exec uvicorn pdf_toolkit.web.app:app --host "${HOST:-0.0.0.0}" --port "${PORT:-8080}"
+exec uvicorn southbyte_pdf.web.app:app --host "${HOST:-0.0.0.0}" --port "${PORT:-8080}"

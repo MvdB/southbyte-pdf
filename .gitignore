@@ -10,16 +10,23 @@ dist/
 venv/
 env/
 
+# Geheimnisse und Logs
 .env
-.env.local
+.env.*
+*.env
+*.log
+*.bak
 
 .vscode/
 *.swp
 
-.claude/
+# Von .claude/ gehört nur die Sperrregel für Zugangsdaten ins Repo.
+.claude/*
+!.claude/settings.json
 
-# Working notes — keep on disk, not in the repo.
+# Arbeitsnotizen und lokale Ablage — bleiben auf der Platte, nicht im Repo.
 TODO.md
+lokal/
 
 .DS_Store
 Thumbs.db
@@ -28,6 +35,6 @@ data/
 out/
 output/
 
-# Test PDFs may be copyrighted — keep the directory but never commit the binaries.
+# Test-PDFs können urheberrechtlich geschützt sein — das Verzeichnis bleibt, die Dateien nie.
 samples/*
 !samples/.gitkeep

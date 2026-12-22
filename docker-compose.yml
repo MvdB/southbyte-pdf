@@ -1,14 +1,18 @@
-# Enterprise / sidecar layout: API and the hybrid OCR backend run as separate
-# services. The API image stays lean; the backend can be scaled or swapped.
-# For a single-container deployment, skip compose and use the Dockerfile
-# directly with ENABLE_OCR=true (entrypoint then manages the hybrid subprocess).
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sidecar-Aufbau: API und das Hybrid-Backend für OCR laufen als getrennte Dienste;
+# das Backend lässt sich so skalieren oder austauschen. Für einen einzelnen Container
+# compose weglassen und das Image direkt mit ENABLE_OCR=true starten (der Entrypoint
+# verwaltet dann den Hybrid-Unterprozess).
 
 services:
   hybrid:
-    image: pdf-toolkit:latest
+    image: southbyte-pdf:latest
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
     entrypoint: []
     command:
       - opendataloader-pdf-hybrid
@@ -29,10 +33,12 @@ services:
       start_period: 60s
 
   api:
-    image: pdf-toolkit:latest
+    image: southbyte-pdf:latest
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
     depends_on:
       hybrid:
         condition: service_healthy

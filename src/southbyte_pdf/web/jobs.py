@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import asyncio
@@ -74,7 +75,7 @@ def _parse_dt(value: Any) -> datetime | None:
 
 
 class JobRegistry(Protocol):
-    """Registry contract for durable or in-process job tracking."""
+    """Vertrag für die Job-Verwaltung, dauerhaft oder im Prozess."""
 
     async def create(self, **fields: Any) -> Job: ...
     async def update(self, job_id: str, **fields: Any) -> Job: ...
@@ -83,7 +84,7 @@ class JobRegistry(Protocol):
 
 
 class InMemoryJobRegistry:
-    """Default registry. Loses state on restart — fine for single-process samples."""
+    """Standard-Registry. Verliert ihren Stand beim Neustart — genügt für einen einzelnen Prozess."""
 
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
@@ -112,15 +113,15 @@ class InMemoryJobRegistry:
 
 
 class RedisJobRegistry:
-    """Redis-backed registry — survives restarts, can be shared across replicas.
+    """Registry auf Redis — übersteht Neustarts, lässt sich zwischen Replikaten teilen.
 
-    Storage layout:
-      job:<id>     JSON blob of Job.to_dict()
-      jobs:all     set of known job ids (for the list endpoint)
+    Ablage:
+      job:<id>     JSON von Job.to_dict()
+      jobs:all     Menge der bekannten Job-IDs (für den Listen-Endpunkt)
 
-    Concurrency: a per-process asyncio lock wraps read-modify-write; this is
-    sufficient for single-writer deployments. For multi-worker setups, swap in
-    WATCH/MULTI or short-lived Redis locks.
+    Nebenläufigkeit: Ein asyncio-Lock je Prozess umschließt Lesen-Ändern-Schreiben. Das
+    genügt, solange genau ein Prozess schreibt. Für mehrere Worker braucht es WATCH/MULTI
+    oder kurzlebige Redis-Locks.
     """
 
     def __init__(self, client: Any) -> None:
@@ -129,7 +130,7 @@ class RedisJobRegistry:
 
     @classmethod
     def from_url(cls, url: str) -> "RedisJobRegistry":
-        import redis.asyncio as aioredis  # local import — redis is in the [redis] extra
+        import redis.asyncio as aioredis  # lokaler Import — redis kommt über das Extra [redis]
         return cls(aioredis.from_url(url, decode_responses=True))
 
     async def create(self, **fields: Any) -> Job:
@@ -165,7 +166,7 @@ class RedisJobRegistry:
 
 
 def create_registry() -> JobRegistry:
-    """Factory — reads `JOB_REGISTRY` (memory|redis) from env, default memory."""
+    """Fabrik — liest `JOB_REGISTRY` (memory|redis) aus der Umgebung, Standard memory."""
     backend = os.environ.get("JOB_REGISTRY", "memory").strip().lower()
     if backend == "redis":
         url = os.environ.get("REDIS_URL", "redis://localhost:6379")

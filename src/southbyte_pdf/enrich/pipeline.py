@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import json
@@ -31,7 +32,7 @@ def enrich(
     options: EnrichmentOptions,
     config: LLMConfig | None = None,
 ) -> Path:
-    """Chunk + enrich an opendataloader JSON; write a sidecar, return its path."""
+    """Zerlegt ein opendataloader-JSON in Chunks, reichert sie an und schreibt den Sidecar; gibt dessen Pfad zurück."""
     src = Path(json_path)
     chunks = chunk_document(src, target_chars=options.target_chunk_chars)
     if options.offset:
@@ -43,9 +44,9 @@ def enrich(
     if options.requires_llm():
         client = LLMClient(config or LLMConfig.from_env())
 
-    # Re-caption first so summaries (which only see chunk.text) aren't blind to figures
-    # that would benefit from a richer description — but since captions aren't folded
-    # into chunk.text today, order only matters if you later change that policy.
+    # Erst die Bildbeschreibungen: Zusammenfassungen sehen nur chunk.text. Solange die
+    # Beschreibungen dort nicht einfließen, ist die Reihenfolge ohne Wirkung — sie zählt
+    # erst, wenn sich das ändert.
     if options.recaption and client is not None:
         recaption_figures(chunks, client, image_root=src.parent)
     if options.embed and client is not None:

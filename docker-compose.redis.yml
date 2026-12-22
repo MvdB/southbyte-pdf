@@ -1,14 +1,16 @@
-# Optional compose overlay: adds a Redis service so the job registry survives
-# restarts. The api service switches from the default in-memory registry to
-# RedisJobRegistry via JOB_REGISTRY=redis + REDIS_URL.
+# SPDX-License-Identifier: Apache-2.0
 #
-# Usage (layer with the base compose):
+# Optionales Overlay: ergänzt einen Redis-Dienst, damit die Job-Einträge Neustarts
+# überstehen. Der Dienst api wechselt über JOB_REGISTRY=redis + REDIS_URL von der
+# In-Memory-Registry auf RedisJobRegistry.
+#
+# Aufruf (über die Basisdatei gelegt):
 #   docker compose -f docker-compose.yml -f docker-compose.redis.yml up --build
 
 services:
   redis:
     image: redis:7-alpine
-    container_name: pdf-toolkit-redis
+    container_name: southbyte-pdf-redis
     command: ["redis-server", "--appendonly", "yes"]
     expose:
       - "6379"

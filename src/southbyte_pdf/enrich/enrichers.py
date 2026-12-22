@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import json
@@ -9,7 +10,7 @@ from .client import LLMClient
 
 
 def add_embeddings(chunks: list[Chunk], client: LLMClient, batch_size: int = 64) -> None:
-    # Skip empty-text chunks — embedding "" is degenerate and pollutes retrieval.
+    # Chunks ohne Text überspringen — ein Embedding von "" ist entartet und stört die Suche.
     targets = [c for c in chunks if c.text.strip()]
     for start in range(0, len(targets), batch_size):
         batch = targets[start:start + batch_size]
@@ -38,8 +39,8 @@ SUMMARY_SYSTEM = (
 
 def add_summaries(chunks: list[Chunk], client: LLMClient) -> None:
     for chunk in chunks:
-        # Skip empty-text chunks — asking the LLM to summarize nothing produces
-        # confident hallucinations (observed on cover-page / figure-only chunks).
+        # Chunks ohne Text überspringen — ein LLM, das nichts zusammenfassen soll, erfindet
+        # selbstsicher Inhalt (beobachtet bei Titelseiten und reinen Bild-Chunks).
         if not chunk.text.strip():
             continue
         prompt = (

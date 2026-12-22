@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 name: ci
 
 on:
@@ -12,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Base install is pure-Python, so no runner-specific constraints.
-        # Java is only needed when actually invoking opendataloader-pdf,
-        # which the current unit tests don't do.
+        # Die Basisinstallation ist reines Python, der Runner spielt keine Rolle.
+        # Java braucht es erst, wenn opendataloader-pdf wirklich läuft — das tun
+        # die Tests nicht.
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v5
@@ -23,7 +24,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Install package with enrich + dev extras
+      - name: Paket mit den Extras enrich und dev installieren
         run: pip install -e ".[enrich,dev]"
-      - name: Run tests
+      - name: Tests ausführen
         run: pytest -v

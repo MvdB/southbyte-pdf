@@ -7,10 +7,10 @@ Thanks for considering a contribution.
 ```bash
 python -m venv .venv
 .venv/Scripts/activate         # Linux/macOS: source .venv/bin/activate
-pip install -e ".[ocr,dev]"
+pip install -e ".[enrich,dev]"
 ```
 
-Java ≥ 11 must be on `PATH` to actually run `convert`. Unit tests do not need Java.
+Java ≥ 11 must be on `PATH` to actually run `convert`. The tests need neither Java nor an LLM nor Redis. Add the `ocr` extra only if you work on the OCR path; it pulls docling and torch.
 
 ## Tests
 
@@ -18,9 +18,9 @@ Java ≥ 11 must be on `PATH` to actually run `convert`. Unit tests do not need 
 pytest
 ```
 
-The shipped tests cover the profile → opendataloader kwargs mapping. If you touch the FastAPI layer or the hybrid subprocess lifecycle, add tests that exercise those seams — prefer FastAPI's `TestClient` for the web routes and mock `opendataloader_pdf.convert` for code paths that would otherwise invoke the Java backend.
+The tests cover the profile mapping, the chunker, the enrichers, the job registries, authentication, the web routes and the version display. If you touch the FastAPI layer, reuse the `web_client` fixture in `tests/conftest.py`; it replaces `convert` and `enrich` so that no test starts Java or calls an endpoint.
 
-Integration tests against a real PDF are welcome, but do not commit the PDF itself: `samples/*.pdf` is `.gitignore`d to avoid inadvertently publishing copyrighted material. Link to the asset from the PR description or host it alongside the PR checks.
+Integration tests against a real PDF are welcome, but do not commit the PDF itself: `samples/*` is `.gitignore`d to avoid inadvertently publishing copyrighted material. Link to the asset from the PR description or host it alongside the PR checks.
 
 ## Code conventions
 
@@ -29,8 +29,11 @@ Integration tests against a real PDF are welcome, but do not commit the PDF itse
 - **One core `convert()` — CLI and web are thin clients over it.** Do not duplicate extraction logic into the web or Docker layers.
 - `sanitize=True` is a governance default, not an ergonomic one. Do not silently flip it.
 - Comments are scarce. Only annotate non-obvious *why* (hidden constraints, subtle invariants, workarounds).
+- Comments, docstrings and commit messages are German; `README.md` and `docs/` are English. Identifiers, CLI help and API messages stay English.
+- Every source file starts with `SPDX-License-Identifier: Apache-2.0`.
+- The version lives only in `src/southbyte_pdf/__init__.py`. A fix raises the third digit, a new feature the second.
 
-See [CLAUDE.md](CLAUDE.md) for the architecture and the design invariants that guide review.
+See [docs/architecture.md](docs/architecture.md) for the architecture and the design rules that guide review.
 
 ## PR flow
 

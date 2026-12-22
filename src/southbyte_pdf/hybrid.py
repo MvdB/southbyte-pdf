@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import socket
@@ -27,7 +28,7 @@ def hybrid_backend(
     enrich_pictures: bool = False,
     startup_timeout: float = 60.0,
 ) -> Iterator[str]:
-    """Spawn opendataloader-pdf-hybrid as a subprocess; yield its base URL."""
+    """Startet opendataloader-pdf-hybrid als Unterprozess und liefert dessen Basis-URL."""
     cmd = ["opendataloader-pdf-hybrid", "--port", str(port)]
     if force_ocr:
         cmd.append("--force-ocr")

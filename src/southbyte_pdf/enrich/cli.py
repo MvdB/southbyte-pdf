@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import argparse
@@ -5,15 +6,17 @@ import json
 import sys
 from pathlib import Path
 
+from .. import version_display
 from .client import LLMConfig
 from .pipeline import EnrichmentOptions, enrich
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="pdf-toolkit-enrich",
+        prog="southbyte-pdf-enrich",
         description="Post-process opendataloader-pdf JSON into RAG-ready chunks with optional LLM enrichment.",
     )
+    p.add_argument("--version", action="version", version=f"%(prog)s {version_display()}")
     p.add_argument("json_path", help="Path to a opendataloader-pdf JSON output file")
     p.add_argument("--embed", action="store_true", help="Generate embeddings per chunk")
     p.add_argument("--summarize", action="store_true", help="Generate per-chunk summary and keywords")
@@ -70,17 +73,18 @@ def main(argv: list[str] | None = None) -> int:
         limit=args.limit,
         write_markdown=args.markdown,
     )
-    config = LLMConfig.from_env()
-    if args.base_url:
-        config.base_url = args.base_url
-    if args.api_key:
-        config.api_key = args.api_key
-    if args.model:
-        config.chat_model = args.model
-    if args.embedding_model:
-        config.embedding_model = args.embedding_model
-    if args.vlm_model:
-        config.vlm_model = args.vlm_model
+    # Reines Chunking braucht keinen Endpunkt; die Konfiguration wird nur für LLM-Optionen aufgelöst.
+    config: LLMConfig | None = None
+    if opts.requires_llm():
+        config = LLMConfig.from_env(base_url=args.base_url)
+        if args.api_key:
+            config.api_key = args.api_key
+        if args.model:
+            config.chat_model = args.model
+        if args.embedding_model:
+            config.embedding_model = args.embedding_model
+        if args.vlm_model:
+            config.vlm_model = args.vlm_model
 
     out = enrich(args.json_path, opts, config=config)
     print(f"wrote {out}")

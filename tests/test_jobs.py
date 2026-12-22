@@ -1,9 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import pytest
 import fakeredis.aioredis
 
-from pdf_toolkit.web.jobs import (
+from southbyte_pdf.web.jobs import (
     InMemoryJobRegistry,
     Job,
     JobStatus,
@@ -15,7 +16,7 @@ from pdf_toolkit.web.jobs import (
 
 @pytest.fixture
 def redis_registry() -> RedisJobRegistry:
-    """Fresh fake Redis per test — no shared state across cases."""
+    """Je Test ein frisches Fake-Redis — kein gemeinsamer Zustand zwischen den Fällen."""
     return RedisJobRegistry(fakeredis.aioredis.FakeRedis(decode_responses=True))
 
 
@@ -74,7 +75,7 @@ async def test_job_to_dict_roundtrip_via_redis_preserves_timestamps(redis_regist
     job = await redis_registry.create(profile="rag")
     fetched = await redis_registry.get(job.id)
     assert fetched is not None
-    # Redis stored the ISO string; Job.from_dict parsed it back into a datetime.
+    # Redis hält die ISO-Zeichenkette; Job.from_dict macht daraus wieder ein datetime.
     assert fetched.created_at == job.created_at
 
 
@@ -84,8 +85,8 @@ def test_factory_default_is_memory(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_factory_honours_job_registry_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The Redis path is constructed lazily; it does not require a running Redis
-    # at factory time (the client lazily connects on first command).
+    # Der Redis-Zweig braucht beim Erzeugen kein laufendes Redis; der Client verbindet
+    # sich erst mit dem ersten Befehl.
     monkeypatch.setenv("JOB_REGISTRY", "redis")
     monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
     registry = create_registry()
@@ -93,7 +94,7 @@ def test_factory_honours_job_registry_env(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_job_from_dict_tolerates_missing_enrichment_fields() -> None:
-    # Older persisted jobs (pre-enrichment fields) must still load.
+    # Ältere gespeicherte Jobs (ohne die Enrichment-Felder) müssen weiterhin laden.
     legacy = {
         "id": "abc",
         "profile": "rag",
