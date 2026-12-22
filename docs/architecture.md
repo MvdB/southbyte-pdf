@@ -34,8 +34,11 @@ src/southbyte_pdf/
                  GET /jobs, GET /jobs/{id}, GET /jobs/{id}/files[/path].
     jobs.py      Job dataclass + JobRegistry Protocol; InMemoryJobRegistry (default) and
                  RedisJobRegistry, chosen by create_registry() from JOB_REGISTRY=memory|redis.
-    auth.py      require_auth Depends(): no-op unless KEYCLOAK_JWKS_URL is set, then RS256
-                 bearer-token verification against JWKS (+ optional audience/issuer/scope).
+    auth.py      require_scope(...) Depends(): returns the caller as a Principal (subject +
+                 permissions). No-op with full rights unless KEYCLOAK_JWKS_URL is set, then
+                 RS256 bearer-token verification against JWKS and a permission check.
+    audit.py     one JSON line per job creation, download and refusal on the logger
+                 `southbyte_pdf.audit`.
     templates/index.html   single self-contained page (vanilla JS, no framework, no build step).
   enrich/        optional post-processing layer (chunker + LLM enrichers) — see "Enrichment layer".
 docker/Dockerfile           multi-stage; runtime has JRE + tini + the venv.
@@ -61,7 +64,8 @@ The web layer never spawns the hybrid backend itself — that is the CLI's (`hyb
 - **`sanitize=True` by default everywhere.** Prompt-injection filtering is a governance default, not an ergonomic one. Only disable via explicit `--no-sanitize` / `SANITIZE=false`.
 - **LLM enrichment lives in `src/southbyte_pdf/enrich/`, strictly as a separate pass.** Extraction (`convert.py`) does not touch an LLM. Enrichment reads the JSON opendataloader produced and writes a `*_enriched.json` sidecar with chunks + optional embeddings / summaries / VLM re-captions / taxonomy tags. See the "Enrichment layer" section below.
 - **Job state is pluggable, job execution is not.** `JobRegistry` is a Protocol; a new `Job` field must be added to `Job.from_dict` with a default so records already stored in Redis still load. Even with `JOB_REGISTRY=redis`, the work itself is an in-process `asyncio` task: a restart preserves the record but a job that was `running` stays `running` forever. `RedisJobRegistry` uses a per-process lock, so it is single-writer only. A real queue (ARQ or similar) is still the missing piece for production.
-- **Auth is off by default and opt-in via env.** Every route except `/health` depends on `require_auth`; new routes must too.
+- **Auth is off by default and opt-in via env.** Every route except `/health` depends on `require_scope(<permission>)` and gets a `Principal` back; new routes must too. A route that touches a job goes through `_job_for`, which answers `404` for a job the caller does not own.
+- **Permission before body.** The two `POST` routes read their form by hand inside the handler instead of declaring `Form(...)`/`File(...)` parameters. FastAPI parses declared body parameters before it runs dependencies, so a declared upload would be buffered for callers who are then refused. The form is described to `/openapi.json` through `openapi_extra`.
 - **Optional dependencies are imported inside functions** (`jwt`, `redis.asyncio`, `yaml`, and the whole `enrich` package from `web/app.py`). Do not hoist them to module level — extraction-only installs and the base Docker path rely on it.
 
 ## Enrichment layer
@@ -86,5 +90,5 @@ The web layer never spawns the hybrid backend itself — that is the CLI's (`hyb
 
 The version number lives in one place, `src/southbyte_pdf/__init__.py`; `pyproject.toml`
 reads it from there. The image build passes the commit as `GIT_COMMIT`, and
-`version_display()` appends it: `v0.2.0+9d4f828` in `/health`, in the page footer and from
+`version_display()` appends it: `v0.3.0+9d4f828` in `/health`, in the page footer and from
 `--version`. Without a stamp the bare version is shown, never an invented one.

@@ -25,6 +25,8 @@ def now_utc() -> datetime:
 @dataclass
 class Job:
     id: str
+    # `sub` des Auftraggebers; None bei ausgeschalteter Auth und bei Einträgen von vor 0.3.0.
+    owner: str | None = None
     profile: str = "rag"
     ocr: bool = False
     enrich: bool = False
@@ -50,6 +52,7 @@ class Job:
     def from_dict(cls, data: dict[str, Any]) -> "Job":
         return cls(
             id=data["id"],
+            owner=data.get("owner"),
             profile=data.get("profile", "rag"),
             ocr=bool(data.get("ocr", False)),
             enrich=bool(data.get("enrich", False)),
