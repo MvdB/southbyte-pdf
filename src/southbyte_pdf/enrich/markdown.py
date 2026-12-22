@@ -1,13 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 from typing import Any
 
 
 def render_markdown(enriched: dict[str, Any]) -> str:
-    """Render an enriched document (dict as produced by enrich.pipeline) as reviewable Markdown.
+    """Gibt ein angereichertes Dokument (das dict aus enrich.pipeline) als lesbares Markdown aus.
 
-    Each chunk becomes a section with a metadata callout (summary/keywords/tags/pages),
-    the chunk body verbatim, and any attached figures with their VLM captions.
+    Jeder Chunk wird ein Abschnitt: ein Metadaten-Kasten (Zusammenfassung, Schlagwörter,
+    Tags, Seiten), der Chunk-Text unverändert und die zugehörigen Abbildungen mit ihren
+    VLM-Beschreibungen.
     """
     lines: list[str] = [
         f"# Enriched: {enriched.get('source', 'document')}",
@@ -42,7 +44,7 @@ def _metadata_callout(chunk: dict[str, Any]) -> list[str]:
     tags = chunk.get("tags")
     if tags:
         parts.append("**Tags:** " + ", ".join(f"{k}={_fmt_tag(v)}" for k, v in tags.items()))
-    # Markdown blockquote with in-callout line breaks via trailing two-space newlines.
+    # Markdown-Zitatblock; zwei Leerzeichen am Zeilenende erzeugen die Umbrüche im Kasten.
     return ["> " + "  \n> ".join(parts), ""]
 
 

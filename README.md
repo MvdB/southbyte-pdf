@@ -1,96 +1,137 @@
-# pdf-toolkit
+# southbyte-pdf
 
-Sample project wrapping [opendataloader-pdf](https://github.com/opendataloader-project/opendataloader-pdf) (Apache-2.0) for layout-aware PDF → structured-data extraction. Ships a Python library, a CLI, and a FastAPI web UI with an async job queue, plus a Docker image for both single-container and sidecar deployments.
+Turns PDFs into Markdown and structured JSON that a RAG pipeline can use: every block
+typed (heading, paragraph, table, list, image) and placed with its bounding box. A Python
+library, a CLI and a small web interface with a job queue, built on
+[opendataloader-pdf](https://github.com/opendataloader-project/opendataloader-pdf).
 
-The primary use case is producing RAG-ready Markdown and structured JSON (with bounding boxes and semantic block types) from PDFs — for personal projects or enterprise AI platforms.
+## What it does
 
-## Features
+- **In:** born-digital or scanned PDFs, as files, an upload or a mounted folder.
+- **Out:** one of four profiles — `rag` (Markdown + JSON, images as files), `structured`
+  (JSON with the PDF's native tag tree), `review` (annotated PDF + JSON) or `all`.
+- **OCR** for scans through a local docling + easyocr backend. It runs without network
+  access once the model caches are warm ([docs/offline-ocr.md](docs/offline-ocr.md)).
+- **Prompt-injection filtering** is on in every profile and has to be switched off
+  explicitly.
+- **Optional enrichment:** the JSON becomes chunks with embeddings, summaries and keywords,
+  figure captions from a VLM, and tags from your own taxonomy — against any
+  OpenAI-compatible endpoint you name.
 
-- Four output **profiles** — `rag` (markdown + json), `structured` (json with native PDF tag tree), `review` (annotated PDF + json), `all`.
-- **OCR** for scanned PDFs via `opendataloader-pdf-hybrid` (docling + easyocr). Managed as a subprocess by default, or pointed at a user-managed backend via `--hybrid-url`.
-- **Prompt-injection filtering** (`sanitize=True`) enabled by default on every profile.
-- **Async job API** — upload PDFs, poll for completion, download per-file outputs.
-- **Dockerized** — single-container (hybrid managed internally) or `docker-compose` sidecar layout for enterprise deployments.
-- **Enrichment layer (opt-in)** — post-process the extracted JSON into RAG-ready chunks with embeddings, per-chunk summaries + keywords, VLM-generated figure re-captions, and taxonomy tags. Talks to any OpenAI-compatible endpoint (enterprise gateway, vLLM, Ollama, LM Studio).
+It does **not** call an LLM during extraction, does not fall back to a public cloud when
+no endpoint is configured, and reads no format other than PDF.
 
-## Requirements
+Measured, one run each — orientation, not a benchmark:
 
-- Python ≥ 3.10 (developed on 3.14).
-- Java ≥ 11 on `PATH` (`opendataloader-pdf` shells out to a Java CLI). [Temurin](https://adoptium.net/) works well.
+| | |
+|---|---|
+| Born-digital, 216 pages, 31 MB | **≈ 5 s** on a 16-thread laptop → 508 KB Markdown, 1.3 MB JSON with 1 841 typed blocks, 36 images |
+| Mixed scan, 90 pages (19 with a text layer, 71 image-only) | **≈ 29 min** on a 4-core CPU with OCR, no network, 0 backend failures |
 
-## Quickstart
+OCR time grows roughly linearly with the number of image-only pages.
+
+## Getting it running
+
+You need **Python ≥ 3.10** and **Java ≥ 11** on `PATH` — opendataloader-pdf shells out to a
+Java CLI ([Temurin](https://adoptium.net/) works).
 
 ```bash
 python -m venv .venv
-.venv/Scripts/activate         # Linux/macOS: source .venv/bin/activate
-pip install -e ".[ocr,dev]"
+.venv/Scripts/activate            # Linux/macOS: source .venv/bin/activate
+pip install -e .
 
-# CLI
-pdf-toolkit path/to/file.pdf -o out --profile rag
-pdf-toolkit scanned.pdf -o out --profile rag --ocr          # spawns hybrid backend locally
+southbyte-pdf path/to/file.pdf -o out --profile rag
+```
 
-# Web UI at http://localhost:8080
-uvicorn pdf_toolkit.web.app:app --reload --port 8080
+For scans, install the OCR extra (it pulls docling and torch, several GB) and add `--ocr`:
 
-# Enrich the extraction into a chunked, embedded sidecar (requires [enrich] extra + an LLM endpoint)
+```bash
+pip install -e ".[ocr]"
+southbyte-pdf scanned.pdf -o out --ocr --ocr-lang de,en
+```
+
+The web interface with upload, job list and downloads:
+
+```bash
+OUTPUT_DIR=./data/out uvicorn southbyte_pdf.web.app:app --port 8080     # then open http://127.0.0.1:8080
+```
+
+Enrichment is a separate pass over the JSON and needs an endpoint:
+
+```bash
 pip install -e ".[enrich]"
-export LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=... EMBEDDING_MODEL=... VLM_MODEL=...
-pdf-toolkit-enrich out/test.json --all --taxonomy taxonomy.yml
+export LLM_BASE_URL=http://127.0.0.1:8000/v1 LLM_MODEL=<model>
+southbyte-pdf-enrich out/file.json --summarize --markdown
 ```
 
-Benchmarked on a 216-page, 31 MB born-digital book: 216 pages processed in ≈ 5 s on a 16-thread laptop, producing 508 KB of Markdown, 1.3 MB of JSON (1 841 semantically typed blocks), and 36 externalized images.
-
-## Docker
-
-Single container (entrypoint manages the hybrid backend when OCR is on):
+In a container, with OCR, the API and the web interface on port 8080:
 
 ```bash
-docker build -f docker/Dockerfile -t pdf-toolkit:latest .
-docker run --rm -p 8080:8080 \
-  -v "$PWD/data/in:/data/in" -v "$PWD/data/out:/data/out" \
-  -e ENABLE_OCR=true \
-  pdf-toolkit:latest
+docker build -f docker/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) -t southbyte-pdf:latest .
+docker run --rm -p 8080:8080 -v "$PWD/data/out:/data/out" -e ENABLE_OCR=true southbyte-pdf:latest
 ```
 
-Enterprise / sidecar (API and hybrid backend as separate services):
+There is no published image; you build it yourself. Every variable, the sidecar layout and
+the compose overlays for Redis, vLLM and Ollama: [docs/configuration.md](docs/configuration.md).
 
-```bash
-docker compose up --build
-```
+## What to watch out for
 
-## Configuration
+**There is no authentication unless you switch it on.** The web interface binds to
+`0.0.0.0` in the container and takes uploads from anyone who can reach the port. Set
+`KEYCLOAK_JWKS_URL` to require an OIDC bearer token on every route except `/health`, or
+put an authenticating proxy in front ([SECURITY.md](SECURITY.md)).
 
-| Variable       | Default     | Meaning                                                                         |
-|----------------|-------------|---------------------------------------------------------------------------------|
-| `OUTPUT_DIR`   | `/data/out` | Where per-job output folders are written.                                       |
-| `INPUT_DIR`    | `/data/in`  | Bound to a host folder in Docker; reserved for a future ingest-folder endpoint. |
-| `PROFILE`      | `rag`       | Default profile for new jobs when the form omits one.                           |
-| `SANITIZE`     | `true`      | Prompt-injection filtering default.                                             |
-| `ENABLE_OCR`   | `false`     | If `true` and `HYBRID_URL` unset, entrypoint spawns the hybrid backend.         |
-| `HYBRID_URL`   | *(unset)*   | External hybrid backend URL; skips internal subprocess when set.                |
-| `HYBRID_FULL`  | `false`     | Enable picture-description / formula enrichment (`hybrid_mode=full`).           |
-| `OCR_LANG`     | `en`        | Comma-separated OCR language codes.                                             |
-| `HYBRID_PORT`  | `5002`      | Port for the internally spawned hybrid backend.                                 |
-| `PORT`         | `8080`      | Web UI / API port.                                                              |
-| `HOST`         | `0.0.0.0`   | Bind host for uvicorn.                                                          |
+**A restart loses running jobs.** With the default registry it loses the job list as well.
+`JOB_REGISTRY=redis` keeps the records, but the work is a task inside the web process: a
+job that was `running` when the process stopped stays `running` and has to be submitted
+again.
 
-## Architecture
+**Enrichment sends your content to the endpoint you configure.** Chunk text, and image
+bytes for figure captions, go to `LLM_BASE_URL`. Without that variable the run stops with
+an error.
 
-See [CLAUDE.md](CLAUDE.md) for module-by-module notes, key design invariants, and the rationale behind the hybrid-backend lifecycle split.
+**OCR needs its models before it goes offline.** The backend fetches easyocr and docling
+weights on first use. Under `--network none` without the warm-up, the first image-only
+page fails: [docs/offline-ocr.md](docs/offline-ocr.md).
 
-## Status and non-goals
+**OCR invents text on blank pages.** easyocr has no gate for nearly empty pages and reads
+the show-through of the reverse side as words. Filter such pages before OCR or at the
+chunk level.
 
-- v0.1 scaffold. Single-user, in-process jobs (lost on restart). **No authentication by default** — put the service behind an authenticating reverse proxy (Keycloak / OIDC / your SSO) before exposing it to untrusted networks. An `auth.py` seam is reserved in the code for OIDC verification.
-- **Extraction makes no external LLM calls.** Opendataloader's hybrid mode does picture descriptions locally with SmolVLM-256M. The optional enrichment layer (`pdf-toolkit-enrich`) is the only component that talks to an LLM, and only to the endpoint you configure via `LLM_BASE_URL`. There is no fallback to a public cloud endpoint. For personal use, `docker-compose.vllm.yml` brings up a vLLM sidecar (set `VLLM_MODEL` to Gemma 4 E2B/E4B or another OpenAI-compat-servable model).
+**Uploads and output stay on disk.** Nothing under `OUTPUT_DIR` is cleaned up; treat the
+directory as sensitive as the documents.
 
-## Security
+## Licence and where this is going
 
-See [SECURITY.md](SECURITY.md) for the vulnerability-reporting process and a summary of built-in mitigations and known non-mitigations.
+Code in this repository is **Apache-2.0** ([LICENSE](LICENSE)), as is opendataloader-pdf.
+The OCR extra brings docling and easyocr with their own licences and model weights.
 
-## Contributing
+This is version 0.x of a working sample, not a product. Missing, and named rather than
+planned: a job queue that survives a restart, clean-up of old job directories, a published
+image, and taxonomy tagging in the web interface (the CLI has it). Issues and pull
+requests are welcome ([CONTRIBUTING.md](CONTRIBUTING.md)); nobody is on call for them.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+## Going deeper
 
-## License
+| | |
+|---|---|
+| [docs/configuration.md](docs/configuration.md) | Every environment variable, the optional extras, single container against sidecar layout, the compose overlays |
+| [docs/architecture.md](docs/architecture.md) | Modules, the web job flow, the design rules a change has to respect, the enrichment layer |
+| [docs/offline-ocr.md](docs/offline-ocr.md) | Warming the model caches and running OCR with `--network none`, with the three things that went wrong on the way |
+| [SECURITY.md](SECURITY.md) | Reporting a vulnerability, built-in mitigations and what is not mitigated |
 
-Apache-2.0 — see [LICENSE](LICENSE). The bundled dependency `opendataloader-pdf` is also Apache-2.0.
+## Part of the southbyte family
+
+- [southbyte-core](https://github.com/MvdB/southbyte-core) — shared index
+- [southbyte-sync](https://github.com/MvdB/southbyte-sync) — HuggingFace mirror → local model store
+- [southbyte-vllm](https://github.com/MvdB/southbyte-vllm) — vLLM runner + LLM testplan
+- [southbyte-tts](https://github.com/MvdB/southbyte-tts) — TTS/STT serving + German evaluation
+- [southbyte-image](https://github.com/MvdB/southbyte-image) — text-to-image serving + evaluation
+- [southbyte-music](https://github.com/MvdB/southbyte-music) — text-to-music
+- [southbyte-results](https://github.com/MvdB/southbyte-results) — cross-modality results site
+- [southbyte-spark-profiles](https://github.com/MvdB/southbyte-spark-profiles) — GB10 profiles, kernels, benchmarks
+- **southbyte-pdf** — PDF extraction *(this repository)*
+
+---
+
+Built by [southbyte](https://southbyte.de).

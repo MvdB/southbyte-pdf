@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import asyncio
@@ -11,6 +12,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from .. import __version__, version_display
 from ..convert import ConvertOptions, convert
 from .auth import require_auth
 from .jobs import JobStatus, create_registry, now_utc
@@ -32,23 +34,23 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="pdf-toolkit", lifespan=lifespan)
+app = FastAPI(title="southbyte-pdf", version=__version__, lifespan=lifespan)
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request, _: None = Depends(require_auth)) -> HTMLResponse:
-    # Starlette 1.0 requires request as the first positional arg of TemplateResponse.
+    # Starlette 1.0 verlangt request als erstes Positionsargument von TemplateResponse.
     return templates.TemplateResponse(
         request,
         "index.html",
-        {"profile": DEFAULT_PROFILE},
+        {"profile": DEFAULT_PROFILE, "version": version_display()},
     )
 
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": version_display()}
 
 
 @app.post("/jobs")
@@ -99,10 +101,11 @@ async def ingest_folder(
     enrich_markdown: bool = Form(False),
     _: None = Depends(require_auth),
 ) -> dict:
-    """Process every PDF already present under INPUT_DIR — no upload required.
+    """Verarbeitet jedes PDF, das bereits unter INPUT_DIR liegt — ohne Upload.
 
-    Handy for batch ingestion when a host folder is mounted into the container.
-    Files are read in place; the job's output_dir still goes under OUTPUT_DIR/<job>.
+    Gedacht für die Stapelverarbeitung, wenn ein Host-Ordner in den Container gemountet ist.
+    Die Dateien werden an Ort und Stelle gelesen; das output_dir des Jobs liegt trotzdem
+    unter OUTPUT_DIR/<job>.
     """
     if not INPUT_DIR.exists():
         raise HTTPException(404, f"INPUT_DIR {INPUT_DIR} does not exist")
@@ -126,7 +129,7 @@ async def ingest_folder(
     return {"job_id": job.id, "files": [p.name for p in pdfs]}
 
 
-async def _new_job(**fields: object):  # pragma: no cover — trivial wrapper
+async def _new_job(**fields: object):  # pragma: no cover — trivialer Wrapper
     return await registry.create(**fields)
 
 
@@ -136,7 +139,7 @@ async def _run_job(job_id: str) -> None:
         return
     await registry.update(job_id, status=JobStatus.running)
     convert_opts = ConvertOptions(
-        profile=job.profile,  # type: ignore[arg-type] — runtime-validated by the library
+        profile=job.profile,  # type: ignore[arg-type] — die Bibliothek prüft zur Laufzeit
         ocr=job.ocr,
         sanitize=DEFAULT_SANITIZE,
         hybrid_url=HYBRID_URL,
@@ -149,12 +152,12 @@ async def _run_job(job_id: str) -> None:
             Path(job.output_dir),
             convert_opts,
         )
-    except Exception as exc:  # surface any extraction failure to the job record
+    except Exception as exc:  # jeden Extraktionsfehler im Job-Eintrag sichtbar machen
         await registry.update(job_id, status=JobStatus.failed, error=f"extract: {exc!r}", finished_at=now_utc())
         return
 
     if job.enrich:
-        # Lazy import so the base image / pure-extraction install doesn't need openai.
+        # Später Import, damit eine reine Extraktions-Installation ohne openai auskommt.
         from ..enrich.pipeline import EnrichmentOptions
         from ..enrich.pipeline import enrich as enrich_document
 
@@ -166,12 +169,12 @@ async def _run_job(job_id: str) -> None:
         )
         try:
             for json_file in sorted(Path(job.output_dir).glob("*.json")):
-                # Skip our own previous sidecars if we ever re-run
+                # Eigene Sidecars aus einem früheren Lauf überspringen
                 if json_file.name.endswith("_enriched.json"):
                     continue
                 await asyncio.to_thread(enrich_document, json_file, enrich_opts)
         except Exception as exc:
-            # Extraction succeeded; surface enrichment failure without destroying the raw output.
+            # Die Extraktion ist gelungen: den Enrichment-Fehler melden, die Rohausgabe bleibt.
             await registry.update(
                 job_id,
                 status=JobStatus.failed,

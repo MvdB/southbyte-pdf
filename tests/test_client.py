@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import json
@@ -5,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from pdf_toolkit.enrich import cli as enrich_cli
-from pdf_toolkit.enrich.client import LLMConfig
+from southbyte_pdf.enrich import cli as enrich_cli
+from southbyte_pdf.enrich.client import LLMConfig
 
 
 def test_from_env_raises_when_base_url_unset(monkeypatch: pytest.MonkeyPatch) -> None:

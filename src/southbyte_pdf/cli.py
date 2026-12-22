@@ -1,18 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import argparse
 import sys
 from pathlib import Path
 
+from . import version_display
 from .convert import ConvertOptions, convert
 from .hybrid import hybrid_backend
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="pdf-toolkit",
+        prog="southbyte-pdf",
         description="Layout-aware PDF extraction via opendataloader-pdf.",
     )
+    p.add_argument("--version", action="version", version=f"%(prog)s {version_display()}")
     p.add_argument("input", nargs="+", help="PDF file(s) or folder(s) to process")
     p.add_argument("-o", "--output", required=True, help="Output directory")
     p.add_argument(

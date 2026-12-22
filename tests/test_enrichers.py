@@ -1,11 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
-from pdf_toolkit.enrich.chunker import Chunk, FigureRef
-from pdf_toolkit.enrich.enrichers import (
+from southbyte_pdf.enrich.chunker import Chunk, FigureRef
+from southbyte_pdf.enrich.enrichers import (
     add_embeddings,
     add_summaries,
     add_taxonomy_tags,
@@ -14,7 +15,7 @@ from pdf_toolkit.enrich.enrichers import (
 
 
 class FakeClient:
-    """Stand-in for LLMClient; records calls so tests can assert on them without hitting a real endpoint."""
+    """Attrappe für LLMClient; zeichnet die Aufrufe auf, damit Tests sie ohne echten Endpunkt prüfen können."""
 
     def __init__(self, *, complete_return: str = '{"summary": "s", "keywords": ["k"]}') -> None:
         self.complete_calls: list[str] = []
@@ -32,7 +33,7 @@ class FakeClient:
 
     def describe_image(self, image_path: Path, **_: object) -> str:
         self.describe_calls.append(image_path)
-        return "fake caption"
+        return "erfundene Bildunterschrift"
 
 
 def _chunk(id_: str, text: str, figures: list[FigureRef] | None = None) -> Chunk:
@@ -49,7 +50,7 @@ def _chunk(id_: str, text: str, figures: list[FigureRef] | None = None) -> Chunk
 
 
 def test_add_summaries_skips_empty_text_chunks() -> None:
-    chunks = [_chunk("0", ""), _chunk("1", "real content")]
+    chunks = [_chunk("0", ""), _chunk("1", "echter Inhalt")]
     client = FakeClient()
     add_summaries(chunks, client)
     assert len(client.complete_calls) == 1
@@ -58,43 +59,43 @@ def test_add_summaries_skips_empty_text_chunks() -> None:
 
 
 def test_add_embeddings_skips_empty_text_chunks() -> None:
-    chunks = [_chunk("0", ""), _chunk("1", "first"), _chunk("2", "second")]
+    chunks = [_chunk("0", ""), _chunk("1", "erster"), _chunk("2", "zweiter")]
     client = FakeClient()
     add_embeddings(chunks, client)
-    # Single batch, only the two non-empty texts sent.
-    assert client.embed_calls == [["first", "second"]]
+    # Ein einziger Stapel, nur die zwei nicht leeren Texte gehen hinaus.
+    assert client.embed_calls == [["erster", "zweiter"]]
     assert chunks[0].embedding is None
     assert chunks[1].embedding == [0.1, 0.2]
     assert chunks[2].embedding == [0.1, 0.2]
 
 
 def test_add_taxonomy_tags_skips_empty_text_chunks() -> None:
-    chunks = [_chunk("0", ""), _chunk("1", "content")]
-    client = FakeClient(complete_return='{"topic": "AI"}')
-    add_taxonomy_tags(chunks, client, {"topic": ["AI", "Ops"]})
+    chunks = [_chunk("0", ""), _chunk("1", "Inhalt")]
+    client = FakeClient(complete_return='{"thema": "KI"}')
+    add_taxonomy_tags(chunks, client, {"thema": ["KI", "Betrieb"]})
     assert len(client.complete_calls) == 1
     assert chunks[0].tags is None
-    assert chunks[1].tags == {"topic": "AI"}
+    assert chunks[1].tags == {"thema": "KI"}
 
 
 def test_add_taxonomy_tags_drops_unknown_facets() -> None:
-    client = FakeClient(complete_return='{"topic": "AI", "bogus": "value"}')
-    chunks = [_chunk("0", "content")]
-    add_taxonomy_tags(chunks, client, {"topic": ["AI"]})
-    assert chunks[0].tags == {"topic": "AI"}
+    client = FakeClient(complete_return='{"thema": "KI", "unsinn": "wert"}')
+    chunks = [_chunk("0", "Inhalt")]
+    add_taxonomy_tags(chunks, client, {"thema": ["KI"]})
+    assert chunks[0].tags == {"thema": "KI"}
 
 
 def test_recaption_figures_touches_only_chunks_with_existing_figure_file(tmp_path: Path) -> None:
     real = tmp_path / "figs" / "real.png"
     real.parent.mkdir()
-    real.write_bytes(b"\x89PNG")  # not a valid PNG, just needs to exist for is_file()
+    real.write_bytes(b"\x89PNG")  # kein gültiges PNG; die Datei muss nur für is_file() existieren
     chunks = [
         _chunk("0", "", figures=[FigureRef(source="figs/real.png", page=1)]),
-        _chunk("1", "no figures"),
-        _chunk("2", "missing fig", figures=[FigureRef(source="figs/missing.png", page=2)]),
+        _chunk("1", "keine Abbildungen"),
+        _chunk("2", "Abbildung fehlt", figures=[FigureRef(source="figs/missing.png", page=2)]),
     ]
     client = FakeClient()
     recaption_figures(chunks, client, image_root=tmp_path)
     assert [p.name for p in client.describe_calls] == ["real.png"]
-    assert chunks[0].figures[0].caption == "fake caption"
+    assert chunks[0].figures[0].caption == "erfundene Bildunterschrift"
     assert chunks[2].figures[0].caption is None

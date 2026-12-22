@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import time
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture
 def rsa_keypair() -> tuple[Any, bytes]:
-    """Generate a one-off RSA keypair; return (private-key-object, public-pem-bytes)."""
+    """Erzeugt ein einmaliges RSA-Schlüsselpaar; gibt (privates Schlüsselobjekt, öffentliches PEM) zurück."""
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public_pem = private_key.public_key().public_bytes(
         encoding=serialization.Encoding.PEM,
@@ -24,7 +25,7 @@ def rsa_keypair() -> tuple[Any, bytes]:
 
 def _mint(private_key: Any, **overrides: Any) -> str:
     claims: dict[str, Any] = {
-        "aud": "pdf-toolkit",
+        "aud": "southbyte-pdf",
         "iss": "https://kc.example/realms/test",
         "sub": "user@example.com",
         "scope": "pdf:read",
@@ -44,14 +45,14 @@ def _configured_auth_module(
     monkeypatch: pytest.MonkeyPatch,
     public_pem: bytes,
     *,
-    audience: str | None = "pdf-toolkit",
+    audience: str | None = "southbyte-pdf",
     issuer: str | None = "https://kc.example/realms/test",
     required_scope: str | None = None,
 ):
-    # Patch the module-level constants directly — monkeypatch.setattr reverts
-    # at test teardown, which importlib.reload() would NOT, and stale module
-    # state leaking across tests is how we broke test_web_api earlier.
-    from pdf_toolkit.web import auth as auth_module
+    # Die Modulkonstanten direkt patchen — monkeypatch.setattr nimmt das beim Abbau des
+    # Tests zurück, importlib.reload() täte das NICHT. Liegengebliebener Modulzustand
+    # hat test_web_api schon einmal gebrochen.
+    from southbyte_pdf.web import auth as auth_module
     monkeypatch.setattr(auth_module, "KEYCLOAK_JWKS_URL", "http://fake-jwks.invalid/certs")
     monkeypatch.setattr(auth_module, "KEYCLOAK_AUDIENCE", audience)
     monkeypatch.setattr(auth_module, "KEYCLOAK_ISSUER", issuer)
@@ -80,10 +81,10 @@ def _client_with(auth_module) -> TestClient:
 
 
 def test_noop_when_jwks_unset(monkeypatch: pytest.MonkeyPatch) -> None:
-    from pdf_toolkit.web import auth as auth_module
+    from southbyte_pdf.web import auth as auth_module
     monkeypatch.setattr(auth_module, "KEYCLOAK_JWKS_URL", None)
     client = _client_with(auth_module)
-    # No header required when auth isn't configured.
+    # Ohne konfigurierte Auth ist kein Header nötig.
     r = client.get("/protected")
     assert r.status_code == 200
 
@@ -108,7 +109,7 @@ def test_missing_header_rejected(monkeypatch: pytest.MonkeyPatch, rsa_keypair: t
 
 def test_wrong_audience_rejected(monkeypatch: pytest.MonkeyPatch, rsa_keypair: tuple[Any, bytes]) -> None:
     private_key, public_pem = rsa_keypair
-    auth_module = _configured_auth_module(monkeypatch, public_pem, audience="pdf-toolkit")
+    auth_module = _configured_auth_module(monkeypatch, public_pem, audience="southbyte-pdf")
     client = _client_with(auth_module)
     token = _mint(private_key, aud="something-else")
     r = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
@@ -129,7 +130,7 @@ def test_required_scope_enforced(monkeypatch: pytest.MonkeyPatch, rsa_keypair: t
     private_key, public_pem = rsa_keypair
     auth_module = _configured_auth_module(monkeypatch, public_pem, required_scope="pdf:admin")
     client = _client_with(auth_module)
-    # Token has "pdf:read" but we're asking for "pdf:admin"
+    # Das Token trägt "pdf:read", verlangt wird "pdf:admin"
     token = _mint(private_key)
     r = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403

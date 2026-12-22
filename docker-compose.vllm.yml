@@ -1,26 +1,27 @@
-# Optional compose overlay: adds a vLLM service serving an OpenAI-compatible
-# chat endpoint for the enrichment layer. Intended for personal / single-GPU
-# workstations. Enterprise deployments should point `LLM_BASE_URL` at the
-# existing gateway and skip this file entirely.
+# SPDX-License-Identifier: Apache-2.0
 #
-# Usage:
+# Optionales Overlay: ergänzt einen vLLM-Dienst mit OpenAI-kompatiblem Chat-Endpunkt
+# für das Enrichment. Gedacht für einen Arbeitsplatz mit einer GPU. Wer schon ein
+# Gateway betreibt, setzt `LLM_BASE_URL` darauf und lässt diese Datei weg.
+#
+# Aufruf:
 #   VLLM_MODEL=<hf-repo-id-for-gemma-4-e2b-or-e4b> \
 #   docker compose -f docker-compose.yml -f docker-compose.vllm.yml up --build
 #
-# Requires the NVIDIA Container Toolkit; adjust the deploy section for other
-# accelerators (ROCm, CPU-only).
+# Braucht das NVIDIA Container Toolkit; für andere Beschleuniger (ROCm, nur CPU) den
+# Abschnitt deploy anpassen.
 
 services:
   vllm:
-    # Pinned to a concrete tag because "latest" on vllm/vllm-openai churns
-    # frequently and flag compatibility changes between releases. Bump deliberately.
+    # Auf einen festen Tag gepinnt: "latest" von vllm/vllm-openai wechselt oft, und die
+    # Flags ändern sich zwischen den Releases. Nur bewusst anheben.
     image: vllm/vllm-openai:v0.19.1
-    # Proven flags for Gemma 4 E2B on an 8 GB consumer GPU (tested on RTX 4060):
-    #   - bf16 weights (~4 GB) + fp8 KV cache (~40 MB/seq at 4k ctx).
-    #   - gpu-memory-utilization 0.85 leaves ~1 GB for the OS / desktop compositor.
-    #   - max-model-len 4096 covers typical RAG chunks + prompt + generation.
-    #   - enforce-eager disables CUDA graphs; reduces memory, slight perf hit.
-    # Override via env for bigger GPUs or different models.
+    # Erprobte Flags für Gemma 4 E2B auf einer 8-GB-GPU (getestet auf einer RTX 4060):
+    #   - bf16-Gewichte (~4 GB) + fp8-KV-Cache (~40 MB je Sequenz bei 4k Kontext).
+    #   - gpu-memory-utilization 0.85 lässt ~1 GB für Betriebssystem und Desktop.
+    #   - max-model-len 4096 deckt übliche RAG-Chunks samt Prompt und Antwort.
+    #   - enforce-eager schaltet CUDA-Graphen ab: weniger Speicher, etwas langsamer.
+    # Für größere GPUs oder andere Modelle über die Umgebung überschreiben.
     command:
       - --model
       - ${VLLM_MODEL:?set VLLM_MODEL to the Hugging Face repo id of the model you want served (e.g. google/gemma-4-E2B-it)}

@@ -1,11 +1,13 @@
 # syntax=docker/dockerfile:1.7
+# SPDX-License-Identifier: Apache-2.0
 
 FROM python:3.13-slim-bookworm AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
-COPY pyproject.toml /app/
+# README und LICENSE braucht hatchling für die Paket-Metadaten.
+COPY pyproject.toml README.md LICENSE /app/
 COPY src /app/src
 RUN pip install --upgrade pip && pip install ".[ocr,enrich,auth,redis]"
 
@@ -28,10 +30,10 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       default-jre-headless \
       tini \
-      # OpenCV runtime libs — easyocr pulls opencv-python, which dynamically
-      # loads these. Without them, `import cv2` dies with
-      # `libxcb.so.1: cannot open shared object file` and the OCR path is
-      # completely broken (you only find out when a scanned page arrives).
+      # Laufzeitbibliotheken für OpenCV — easyocr zieht opencv-python, das sie
+      # dynamisch lädt. Ohne sie scheitert `import cv2` mit
+      # `libxcb.so.1: cannot open shared object file`, und der OCR-Pfad ist
+      # unbrauchbar (das fällt erst auf, wenn eine gescannte Seite kommt).
       libgl1 \
       libglib2.0-0 \
       libxcb1 \
@@ -50,5 +52,10 @@ EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:' + str(__import__('os').environ.get('PORT','8080')) + '/health', timeout=3)" || exit 1
+
+# Bau-Stempel für die Versionsanzeige (v<version>+<commit>). Steht am Ende, damit ein
+# neuer Commit die teuren Schichten darüber nicht verwirft.
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=${GIT_COMMIT}
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]

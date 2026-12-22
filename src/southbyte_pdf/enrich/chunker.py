@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import json
@@ -5,10 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
-# Text-bearing blocks carry a 'content' string directly.
-# Container blocks wrap other blocks in 'kids' (or 'rows'/'list items').
-# Page-chrome types (header/footer) are typically repeated watermarks / running
-# titles and we strip them by default — they pollute RAG chunks.
+# Textblöcke tragen ihren Inhalt direkt in 'content'.
+# Containerblöcke halten weitere Blöcke in 'kids' (oder 'rows' / 'list items').
+# Kopf- und Fußzeilen sind meist wiederholte Wasserzeichen oder Kolumnentitel; sie
+# werden standardmäßig entfernt, weil sie RAG-Chunks verunreinigen.
 DEFAULT_STRIP_TYPES = {"header", "footer"}
 
 
@@ -57,7 +58,7 @@ class Chunk:
 
 
 def _walk(nodes: list[dict], strip_types: set[str]) -> Iterator[dict]:
-    """Yield leaf blocks (or headings/images) in reading order."""
+    """Liefert Blattblöcke (auch Überschriften und Bilder) in Lesereihenfolge."""
     for node in nodes:
         t = node.get("type")
         if t in strip_types:
@@ -86,7 +87,7 @@ def chunk_document(
     target_chars: int = 1500,
     strip_types: set[str] | None = None,
 ) -> list[Chunk]:
-    """Chunk an opendataloader-pdf JSON document into RAG-ready chunks."""
+    """Zerlegt ein JSON-Dokument von opendataloader-pdf in Chunks für RAG."""
     src = Path(json_path)
     doc = json.loads(src.read_text(encoding="utf-8"))
     strip = strip_types if strip_types is not None else DEFAULT_STRIP_TYPES

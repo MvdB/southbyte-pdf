@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
 import base64
@@ -16,18 +17,17 @@ class LLMConfig:
     chat_model: str | None = None
     embedding_model: str | None = None
     vlm_model: str | None = None
-    # Optional per-function base-URL overrides. Useful when the chat model and
-    # the embedding model live behind different endpoints — e.g. vLLM serving
-    # Gemma 4 for chat + Ollama serving nomic-embed-text for embeddings.
-    # When unset, each call uses `base_url`.
+    # Optionale Basis-URL je Funktion, falls Chat- und Embedding-Modell hinter
+    # verschiedenen Endpunkten liegen — etwa vLLM mit Gemma 4 für Chat und Ollama mit
+    # nomic-embed-text für Embeddings. Ohne Angabe gilt `base_url`.
     embedding_base_url: str | None = None
     vlm_base_url: str | None = None
     timeout: float = 120.0
 
     @classmethod
     def from_env(cls, base_url: str | None = None) -> "LLMConfig":
-        # No provider default: an unset endpoint must fail loudly rather than
-        # silently send document content to a public cloud.
+        # Kein Anbieter als Voreinstellung: Ein fehlender Endpunkt muss laut scheitern,
+        # statt Dokumentinhalte stillschweigend an eine öffentliche Cloud zu schicken.
         resolved_url = base_url or os.environ.get("LLM_BASE_URL") or None
         if resolved_url is None:
             raise ValueError(
@@ -35,7 +35,7 @@ class LLMConfig:
             )
         return cls(
             base_url=resolved_url,
-            # vLLM / Ollama / LM Studio accept any non-empty string; "EMPTY" is the convention.
+            # vLLM, Ollama und LM Studio nehmen jede nicht leere Zeichenkette; "EMPTY" ist üblich.
             api_key=os.environ.get("LLM_API_KEY", "EMPTY"),
             chat_model=os.environ.get("LLM_MODEL"),
             embedding_model=os.environ.get("EMBEDDING_MODEL"),
@@ -47,7 +47,7 @@ class LLMConfig:
 
 
 class LLMClient:
-    """Provider-neutral OpenAI-compatible client. Works with OpenAI, vLLM, Ollama, LM Studio, enterprise gateways."""
+    """Anbieterneutraler, OpenAI-kompatibler Client — für vLLM, Ollama, LM Studio, OpenAI oder ein eigenes Gateway."""
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config

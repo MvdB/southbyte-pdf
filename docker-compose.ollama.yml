@@ -1,29 +1,31 @@
-# Optional compose overlay: adds an Ollama service so --embed can reach an
-# embedding-trained model (Gemma 4 is chat/VLM only). `nomic-embed-text` is
-# lightweight (~140 MB), runs CPU-only fine, and exposes an OpenAI-compatible
-# `/v1/embeddings` endpoint at http://ollama:11434/v1.
+# SPDX-License-Identifier: Apache-2.0
 #
-# Compose with the vLLM overlay to get "vLLM for chat, Ollama for embeddings":
+# Optionales Overlay: ergänzt einen Ollama-Dienst, damit --embed ein Embedding-Modell
+# erreicht (Gemma 4 kann nur Chat und VLM). `nomic-embed-text` ist klein (~140 MB),
+# läuft auf der CPU und bietet einen OpenAI-kompatiblen Endpunkt `/v1/embeddings`
+# unter http://ollama:11434/v1.
+#
+# Zusammen mit dem vLLM-Overlay: vLLM für Chat, Ollama für Embeddings:
 #   docker compose -f docker-compose.yml -f docker-compose.vllm.yml -f docker-compose.ollama.yml up --build
 #
-# Or use Ollama standalone (serves both chat and embeddings from Ollama):
+# Oder Ollama allein (Chat und Embeddings beide aus Ollama):
 #   docker compose -f docker-compose.yml -f docker-compose.ollama.yml up --build
 #
-# Pull the embedding model after the service is up:
-#   docker exec pdf-toolkit-ollama-1 ollama pull nomic-embed-text
+# Das Embedding-Modell laden, sobald der Dienst läuft:
+#   docker exec southbyte-pdf-ollama ollama pull nomic-embed-text
 
 services:
   ollama:
     image: ollama/ollama:latest
-    container_name: pdf-toolkit-ollama
+    container_name: southbyte-pdf-ollama
     expose:
       - "11434"
     ports:
       - "${OLLAMA_PORT:-11434}:11434"
     volumes:
       - ollama-models:/root/.ollama
-    # CPU-only is fine for nomic-embed-text. Uncomment the `deploy` block for
-    # GPU passthrough (e.g. if you want Ollama to handle chat too on a second GPU).
+    # Für nomic-embed-text genügt die CPU. Den Block `deploy` einkommentieren, um eine
+    # GPU durchzureichen (etwa wenn Ollama auf einer zweiten GPU auch Chat übernimmt).
     # deploy:
     #   resources:
     #     reservations:
@@ -45,7 +47,7 @@ services:
     environment:
       EMBEDDING_BASE_URL: http://ollama:11434/v1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
-      # If you're NOT also running docker-compose.vllm.yml, let Ollama serve chat too:
+      # Ohne docker-compose.vllm.yml kann Ollama auch den Chat übernehmen:
       # LLM_BASE_URL: http://ollama:11434/v1
       # LLM_MODEL: ${LLM_MODEL:-llama3.2:3b}
     depends_on:

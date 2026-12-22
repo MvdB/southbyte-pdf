@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>pdf-toolkit</title>
+<title>southbyte-pdf</title>
 <style>
 :root { color-scheme: light dark; }
 body {
@@ -34,7 +35,7 @@ code { font-size: 0.85em; }
 </style>
 </head>
 <body>
-<h1>pdf-toolkit</h1>
+<h1>southbyte-pdf</h1>
 <p class="sub">Upload PDFs, pick a profile, download structured output.</p>
 
 <fieldset>
@@ -88,7 +89,7 @@ document.getElementById("ingest-btn").addEventListener("click", async () => {
   const btn = document.getElementById("ingest-btn");
   btn.disabled = true;
   try {
-    // Take everything on the form except the file input.
+    // Alles aus dem Formular übernehmen, nur das Datei-Feld nicht.
     const fd = new FormData(form);
     fd.delete("files");
     const resp = await fetch("/jobs/ingest-folder", { method: "POST", body: fd });
@@ -164,5 +165,6 @@ async function refresh() {
 refresh();
 setInterval(refresh, 3000);
 </script>
+<p class="sub">{{ version }}</p>
 </body>
 </html>
