@@ -11,7 +11,11 @@ Include, if possible: a minimal reproduction, the affected version (`southbyte-p
 - **Prompt-injection filtering** is on by default (`sanitize=True`) in every profile and in every CLI / web invocation. Disable only with `--no-sanitize` / `SANITIZE=false`, and only for trusted sources.
 - **Local processing.** `opendataloader-pdf` parses documents on-device. Extraction makes no outbound calls on a document's behalf. The enrichment layer is a separate, opt-in pass; see below.
 - **Hybrid backend isolation.** The OCR / picture-description backend can run as a sidecar container (`docker-compose.yml`), isolating its process from the public-facing API.
-- **Path-traversal protection** on the `GET /jobs/{id}/files/{path}` download route.
+- **Path-traversal protection** on the `GET /jobs/{id}/files/{path}` download route. Uploads are stored under their bare file name; a name that is only a path component or contains control characters is refused.
+- **Permissions and ownership**, once authentication is on: a token needs `pdf:read`, `pdf:write` or `pdf:admin`, a job belongs to the `sub` that created it, and someone else's job answers `404`. Tokens without `exp` or `sub` are refused; only RS256 is accepted; audience and issuer are always checked, and the process does not start without both configured.
+- **Permission before body.** With authentication on, a request body is not read until the token and its permission have been checked.
+- **Upload size limit.** `POST /jobs` refuses a request larger than `MAX_UPLOAD_MB` (default 512) by its declared length, before reading it.
+- **Audit log.** Job creation, downloads and every refusal are written as JSON lines on the logger `southbyte_pdf.audit`, without tokens or document content. See [docs/configuration.md](docs/configuration.md#audit-log).
 
 ## Enrichment-layer egress
 
@@ -21,7 +25,10 @@ Before enabling enrichment on sensitive documents, confirm the data-handling pol
 
 ## Known risks and non-mitigations
 
-- **No authentication by default.** The web UI binds to `0.0.0.0` and accepts uploads from anyone who can reach the port. Deploy behind an authenticating reverse proxy (Keycloak / OIDC / your SSO) before exposing to untrusted networks. Alternatively, install the `[auth]` extra and set `KEYCLOAK_JWKS_URL` (plus optional `KEYCLOAK_AUDIENCE`, `KEYCLOAK_ISSUER`, `KEYCLOAK_REQUIRED_SCOPE`) to turn on in-process JWT verification against any OIDC provider's JWKS endpoint — the `auth.py` dependency seam does the verification so route bodies stay unchanged.
+- **No authentication by default.** The web UI binds to `0.0.0.0` and accepts uploads from anyone who can reach the port. Before exposing it to untrusted networks, install the `[auth]` extra and set `KEYCLOAK_JWKS_URL`, `KEYCLOAK_AUDIENCE` and `KEYCLOAK_ISSUER` to turn on in-process JWT verification against any OIDC provider's JWKS endpoint, with permissions and per-user jobs.
+- **A proxy in front is not the same thing.** An authenticating reverse proxy with authentication left off in the service keeps strangers out, but the service then knows no users: everyone behind the proxy sees and downloads every job. If the proxy authenticates with cookies, it also has to stop cross-site form posts to `POST /jobs`; the service has no CSRF token.
+- **No quota and no bounded queue.** Each request is limited in size, but a caller with `pdf:write` — or anyone, with authentication off — can submit many jobs, fill `OUTPUT_DIR` and occupy the extraction backend.
+- **A job shows its owner server paths.** The job record includes `input_paths`, `output_dir` and, after a failure, the text of the exception.
 - **Jobs run in-process.** Uploaded PDFs and extracted output stay on disk under `OUTPUT_DIR` and are never cleaned up. Treat the directory as sensitive.
 - **No input validation beyond content-type.** A malicious or malformed PDF can consume significant CPU and memory on the host running the Java backend.
 - **Hybrid backend** pulls `docling` and `easyocr`, which download model weights to the runtime environment on first use. Audit the supply chain of those dependencies before enabling OCR in high-trust environments.

@@ -78,8 +78,12 @@ the compose overlays for Redis, vLLM and Ollama: [docs/configuration.md](docs/co
 
 **There is no authentication unless you switch it on.** The web interface binds to
 `0.0.0.0` in the container and takes uploads from anyone who can reach the port. Set
-`KEYCLOAK_JWKS_URL` to require an OIDC bearer token on every route except `/health`, or
-put an authenticating proxy in front ([SECURITY.md](SECURITY.md)).
+`KEYCLOAK_JWKS_URL` to require an OIDC bearer token: then each caller needs one of the
+permissions `pdf:read`, `pdf:write` or `pdf:admin`, sees only their own jobs, and every
+upload, download and refusal lands in an audit log
+([docs/configuration.md](docs/configuration.md#authentication-and-permissions)). An
+authenticating proxy in front keeps strangers out but gives every user every job
+([SECURITY.md](SECURITY.md)).
 
 **A restart loses running jobs.** With the default registry it loses the job list as well.
 `JOB_REGISTRY=redis` keeps the records, but the work is a task inside the web process: a
@@ -107,15 +111,15 @@ Code in this repository is **Apache-2.0** ([LICENSE](LICENSE)), as is opendatalo
 The OCR extra brings docling and easyocr with their own licences and model weights.
 
 This is version 0.x of a working sample, not a product. Missing, and named rather than
-planned: a job queue that survives a restart, clean-up of old job directories, a published
-image, and taxonomy tagging in the web interface (the CLI has it). Issues and pull
+planned: a job queue that survives a restart, clean-up of old job directories, per-user
+quotas, a published image, and taxonomy tagging in the web interface (the CLI has it). Issues and pull
 requests are welcome ([CONTRIBUTING.md](CONTRIBUTING.md)); nobody is on call for them.
 
 ## Going deeper
 
 | | |
 |---|---|
-| [docs/configuration.md](docs/configuration.md) | Every environment variable, the optional extras, single container against sidecar layout, the compose overlays |
+| [docs/configuration.md](docs/configuration.md) | Every environment variable, authentication with permissions and the audit log, the optional extras, single container against sidecar layout, the compose overlays |
 | [docs/web-ui.md](docs/web-ui.md) | The web interface with a screenshot: what each control does, the job list, the same steps through the API |
 | [docs/architecture.md](docs/architecture.md) | Modules, the web job flow, the design rules a change has to respect, the enrichment layer |
 | [docs/offline-ocr.md](docs/offline-ocr.md) | Warming the model caches and running OCR with `--network none`, with the three things that went wrong on the way |

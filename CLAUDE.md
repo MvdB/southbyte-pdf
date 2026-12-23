@@ -63,7 +63,21 @@ Es gelten die southbyte-Hausregeln (Skills `southbyte:southbyte-hausregeln`,
   als `asyncio`-Task im Webprozess: Ein Neustart bewahrt den Eintrag, aber ein Job im
   Zustand `running` bleibt für immer `running`. `RedisJobRegistry` sperrt nur je Prozess.
 - **Auth ist aus und wird über die Umgebung eingeschaltet.** Jede Route außer `/health`
-  hängt an `require_auth`; neue Routen auch.
+  hängt an `require_scope(<Recht>)` und bekommt einen `Principal` zurück; neue Routen
+  auch. Die Rechte sind `pdf:read`, `pdf:write`, `pdf:admin`. Ohne Auth ist der Aufrufer
+  `ANONYMOUS` und darf alles. Mit `KEYCLOAK_JWKS_URL` sind Audience und Issuer Pflicht;
+  fehlt eines, startet der Dienst nicht. Auch `/docs` und `/openapi.json` hängen an
+  einem Recht — die eingebauten Routen von FastAPI sind abgeschaltet.
+- **Ein Job gehört dem `sub`, das ihn angelegt hat.** Jede Route, die einen Job anfasst,
+  holt ihn über `_job_for`: Ein fremder Job antwortet mit 404 wie ein fehlender. Jobs ohne
+  Eigentümer sehen nur Admins.
+- **Erst das Recht, dann der Rumpf.** Die POST-Routen lesen ihr Formular von Hand im
+  Handler. `Form(...)`/`File(...)` als Parameter läse FastAPI vor den Abhängigkeiten ein,
+  also auch für Aufrufer, die gleich abgewiesen werden. Das Formular steht über
+  `openapi_extra` in `/openapi.json`.
+- **Die Prüfspur enthält nie ein Token.** `audit.record` schreibt JSON-Zeilen auf den
+  Logger `southbyte_pdf.audit`; jede neue Route, die etwas anlegt oder herausgibt, und
+  jede Abweisung gehören hinein.
 - **Optionale Abhängigkeiten werden in Funktionen importiert** (`jwt`, `redis.asyncio`,
   `yaml`, das ganze Paket `enrich` aus `web/app.py`). Nicht auf Modulebene heben — die
   reine Extraktions-Installation hängt daran.
@@ -103,6 +117,9 @@ Extra `ocr` ist mehrere GB groß — die Dauer vorher abstimmen.
 - Die Webkonfiguration wird beim Import in Modulkonstanten gelesen. Die Fixture
   `web_client` in `tests/conftest.py` setzt deshalb die Umgebung und lädt
   `southbyte_pdf.web.app` per `importlib.reload` neu; für neue Routentests wiederverwenden.
+- Die Fixture `bearer` schaltet die Auth für `web_client` ein und stellt Kopfzeilen aus:
+  `bearer("anna", "pdf:read")`. `tests/test_ownership.py` prüft damit Rechte, Eigentum
+  und Prüfspur; eine neue Route braucht dort ihren Fall für 401, 403 und den fremden Job.
 - `tests/test_auth.py` patcht die Konstanten des Moduls `auth` mit `monkeypatch.setattr`.
   `auth` nie neu laden — das hat schon einmal Zustand zwischen Testmodulen verschleppt und
   die CI gebrochen.

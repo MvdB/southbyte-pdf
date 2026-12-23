@@ -38,7 +38,9 @@ carries a stamp. `/health` returns the same value.
 - It has no login of its own. With `KEYCLOAK_JWKS_URL` set, every route including this
   page requires a bearer token, which a browser does not send: the page answers `401`.
   To use the page behind authentication, put an authenticating proxy in front of it and
-  leave the variable unset.
+  leave the variable unset. Then the service knows no users: everyone who passes the proxy
+  sees every job. Per-user jobs need the API with a token
+  ([configuration.md](configuration.md#authentication-and-permissions)).
 - It does not delete jobs or their files.
 - It shows no progress within a job, only the status.
 
@@ -52,3 +54,6 @@ curl http://127.0.0.1:8080/jobs/95c910b299ff488c958c615710105e85          # stat
 curl http://127.0.0.1:8080/jobs/95c910b299ff488c958c615710105e85/files    # ["report.json","report.md"]
 curl -O http://127.0.0.1:8080/jobs/95c910b299ff488c958c615710105e85/files/report.md
 ```
+
+With authentication on, add `-H "Authorization: Bearer $TOKEN"` to each call. The token
+needs `pdf:write` for the first and `pdf:read` for the others.

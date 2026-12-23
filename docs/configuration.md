@@ -16,6 +16,7 @@ when the process starts. `env.example` is the template for a local `.env`.
 | `HYBRID_FULL` | `false` | Picture descriptions and formula extraction (`hybrid_mode=full`). The descriptions come from SmolVLM-256M running locally in the OCR backend, not from an external LLM. |
 | `OCR_LANG` | `en` | OCR languages, comma-separated. |
 | `HYBRID_PORT` | `5002` | Port of the OCR backend the entrypoint starts. |
+| `MAX_UPLOAD_MB` | `512` | Largest request `POST /jobs` accepts, judged by `Content-Length` before the body is read: larger answers `413`, an upload without a declared length `411`. `0` switches the limit off. |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | Where uvicorn listens in the container. |
 | `GIT_COMMIT` | *(unset)* | Build stamp, set by the image build. Shown as `v<version>+<commit>` in `/health`, in the page footer and by `--version`. |
 
@@ -23,18 +24,60 @@ Outside a container the web layer starts no OCR backend by itself. Start
 `opendataloader-pdf-hybrid` yourself and set `HYBRID_URL`, or use the CLI, which starts and
 stops one around each run with `--ocr`.
 
-## Authentication
+## Authentication and permissions
 
-Off unless `KEYCLOAK_JWKS_URL` is set. With it, every route except `/health` requires
-`Authorization: Bearer <token>`, an RS256 token verified against the JWKS. The names say
-Keycloak; any OIDC provider works. Needs the `auth` extra.
+Off unless `KEYCLOAK_JWKS_URL` is set. Off means: no identity, every caller may do
+everything. With it, every route except `/health` requires `Authorization: Bearer <token>`,
+an RS256 token verified against the JWKS — including the API description at `/docs` and
+`/openapi.json`. The token must carry `exp` and `sub`. The names say Keycloak; any OIDC
+provider works. Needs the `auth` extra.
 
 | Variable | Meaning |
 |---|---|
 | `KEYCLOAK_JWKS_URL` | JWKS endpoint. Setting it switches authentication on. |
-| `KEYCLOAK_AUDIENCE` | Expected `aud`. Unset: not checked. |
-| `KEYCLOAK_ISSUER` | Expected `iss`. Unset: not checked. |
-| `KEYCLOAK_REQUIRED_SCOPE` | A scope the token must carry; otherwise `403`. |
+| `KEYCLOAK_AUDIENCE` | Expected `aud`. Required with `KEYCLOAK_JWKS_URL`: without it a token the same provider issued for another client would be accepted. |
+| `KEYCLOAK_ISSUER` | Expected `iss`. Required with `KEYCLOAK_JWKS_URL`: some providers share signing keys across tenants. |
+| `KEYCLOAK_REQUIRED_SCOPE` | An additional scope every token must carry in `scope`; otherwise `403`. |
+
+A valid token alone opens nothing. Each route needs one of three permissions:
+
+| Permission | Allows |
+|---|---|
+| `pdf:read` | The page, the job list, status, file list and downloads — for the caller's own jobs. |
+| `pdf:write` | `POST /jobs`: upload PDFs as a job. It does not include reading. |
+| `pdf:admin` | Everything, for every job, and `POST /jobs/ingest-folder`. |
+
+The service reads these three names from the claims `scope` and `scp` (OAuth scopes),
+`roles` and `realm_access.roles` (roles), and `resource_access.<KEYCLOAK_AUDIENCE>.roles`
+(Keycloak client roles of this client only). Grant them in the provider as scopes or as
+roles, whichever it models better. Other values in those claims are ignored.
+
+**Ownership.** A job belongs to the `sub` of the token that created it. A caller without
+`pdf:admin` gets `404` for someone else's job, the same answer as for a job that does not
+exist. Jobs created while authentication was off have no owner and are visible to
+`pdf:admin` only once it is on. `ingest-folder` is admin-only because `INPUT_DIR` has no
+owners: whoever starts the run receives the output of every document in it.
+
+The process does not start with `KEYCLOAK_JWKS_URL` set and audience or issuer missing.
+
+**Changed in 0.3.0:** before, any valid token could do everything, and audience and issuer
+were optional. A deployment with `KEYCLOAK_JWKS_URL` set now needs both variables and
+answers `403` until its tokens carry one of the permissions.
+
+## Audit log
+
+The logger `southbyte_pdf.audit` writes one JSON object per line: to stderr, or to your own
+handlers if the root logger has any. It records `job.create`, `job.ingest_folder` and
+`file.download`, and the refusals `auth.rejected` (`401`, with the reason) and
+`access.denied` (`403`, or a job the caller does not own).
+
+```json
+{"ts": "2026-12-22T19:04:11.512345+00:00", "event": "file.download", "outcome": "ok", "subject": "4f0c…", "client": "198.51.100.7", "job_id": "95c9…", "file": "report.md"}
+```
+
+`subject` is the token's `sub`, `null` while authentication is off. `client` is the peer
+address, which behind a proxy is the proxy. Tokens and document content are never logged;
+uploaded file names are. Status polling and the job list are not recorded.
 
 ## Job registry
 
