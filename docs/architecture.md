@@ -39,6 +39,8 @@ src/southbyte_pdf/
                  RS256 bearer-token verification against JWKS and a permission check.
     audit.py     one JSON line per job creation, download and refusal on the logger
                  `southbyte_pdf.audit`.
+    mcp_server.py  optional MCP server (MCP_ENABLED=true), mounted at /mcp behind the same
+                 permission check; five tools over the job functions of app.py.
     templates/index.html   single self-contained page (vanilla JS, no framework, no build step).
   enrich/        optional post-processing layer (chunker + LLM enrichers) — see "Enrichment layer".
 docker/Dockerfile           multi-stage; runtime has JRE + tini + the venv.
@@ -66,6 +68,7 @@ The web layer never spawns the hybrid backend itself — that is the CLI's (`hyb
 - **Job state is pluggable, job execution is not.** `JobRegistry` is a Protocol; a new `Job` field must be added to `Job.from_dict` with a default so records already stored in Redis still load. Even with `JOB_REGISTRY=redis`, the work itself is an in-process `asyncio` task: a restart preserves the record but a job that was `running` stays `running` forever. `RedisJobRegistry` uses a per-process lock, so it is single-writer only. A real queue (ARQ or similar) is still the missing piece for production.
 - **Auth is off by default and opt-in via env.** Every route except `/health` depends on `require_scope(<permission>)` and gets a `Principal` back; new routes must too. A route that touches a job goes through `_job_for`, which answers `404` for a job the caller does not own.
 - **Permission before body.** The two `POST` routes read their form by hand inside the handler instead of declaring `Form(...)`/`File(...)` parameters. FastAPI parses declared body parameters before it runs dependencies, so a declared upload would be buffered for callers who are then refused. The form is described to `/openapi.json` through `openapi_extra`.
+- **MCP is a second door, not a second service.** `web/mcp_server.py` holds no job logic: its tools call `submit_job`, `_job_for`, `output_files` and `output_file` in `app.py`, so ownership, name checks and audit lines are the same for both. A guard in front of the mounted app runs `require_scope` before the MCP SDK sees the request and hands the `Principal` to the tools; each tool then checks its own permission. The server is stateless, and the host app's lifespan runs its session manager, because a mounted app's own lifespan never runs. The module imports the SDK at the top and is itself only imported when `MCP_ENABLED` is set.
 - **Optional dependencies are imported inside functions** (`jwt`, `redis.asyncio`, `yaml`, and the whole `enrich` package from `web/app.py`). Do not hoist them to module level — extraction-only installs and the base Docker path rely on it.
 
 ## Enrichment layer

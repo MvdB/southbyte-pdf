@@ -15,6 +15,7 @@ Include, if possible: a minimal reproduction, the affected version (`southbyte-p
 - **Permissions and ownership**, once authentication is on: a token needs `pdf:read`, `pdf:write` or `pdf:admin`, a job belongs to the `sub` that created it, and someone else's job answers `404`. Tokens without `exp` or `sub` are refused; only RS256 is accepted; audience and issuer are always checked, and the process does not start without both configured.
 - **Permission before body.** With authentication on, a request body is not read until the token and its permission have been checked.
 - **Upload size limit.** `POST /jobs` refuses a request larger than `MAX_UPLOAD_MB` (default 512) by its declared length, before reading it.
+- **MCP endpoint** (off unless `MCP_ENABLED=true`): the same token, permissions, ownership and audit log as the REST routes; a request without a valid token never reaches the MCP server. The `Host` header is checked against `MCP_ALLOWED_HOSTS` (default: localhost only), requests are limited to `MCP_MAX_REQUEST_MB`, and uploads must start with the PDF signature.
 - **Audit log.** Job creation, downloads and every refusal are written as JSON lines on the logger `southbyte_pdf.audit`, without tokens or document content. See [docs/configuration.md](docs/configuration.md#audit-log).
 
 ## Enrichment-layer egress
@@ -27,6 +28,7 @@ Before enabling enrichment on sensitive documents, confirm the data-handling pol
 
 - **No authentication by default.** The web UI binds to `0.0.0.0` and accepts uploads from anyone who can reach the port. Before exposing it to untrusted networks, install the `[auth]` extra and set `KEYCLOAK_JWKS_URL`, `KEYCLOAK_AUDIENCE` and `KEYCLOAK_ISSUER` to turn on in-process JWT verification against any OIDC provider's JWKS endpoint, with permissions and per-user jobs.
 - **A proxy in front is not the same thing.** An authenticating reverse proxy with authentication left off in the service keeps strangers out, but the service then knows no users: everyone behind the proxy sees and downloads every job. If the proxy authenticates with cookies, it also has to stop cross-site form posts to `POST /jobs`; the service has no CSRF token.
+- **Extracted text reaches a model through MCP.** `read_file` hands document text to the calling chat model. The prompt-injection filter reduces, but does not remove, the chance that a document steers that model; the tool descriptions mark the text as untrusted, and what the model may do with its other tools is the chat client's decision.
 - **No quota and no bounded queue.** Each request is limited in size, but a caller with `pdf:write` — or anyone, with authentication off — can submit many jobs, fill `OUTPUT_DIR` and occupy the extraction backend.
 - **A job shows its owner server paths.** The job record includes `input_paths`, `output_dir` and, after a failure, the text of the exception.
 - **Jobs run in-process.** Uploaded PDFs and extracted output stay on disk under `OUTPUT_DIR` and are never cleaned up. Treat the directory as sensitive.

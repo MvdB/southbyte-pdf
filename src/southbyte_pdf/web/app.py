@@ -6,11 +6,12 @@ import os
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import AsyncIterator
+from typing import Any, AsyncIterator, BinaryIO
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from starlette.datastructures import FormData
+from starlette.routing import Route
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -28,13 +29,23 @@ DEFAULT_SANITIZE = os.environ.get("SANITIZE", "true").lower() == "true"
 HYBRID_URL = os.environ.get("HYBRID_URL") or None
 HYBRID_FULL = os.environ.get("HYBRID_FULL", "false").lower() == "true"
 
+MCP_ENABLED = os.environ.get("MCP_ENABLED", "false").lower() == "true"
+
 registry = create_registry()
+# Der MCP-Server, wenn MCP_ENABLED an ist; angelegt am Ende des Moduls.
+mcp_server: Any = None
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    yield
+    if mcp_server is None:
+        yield
+        return
+    # Der Lifespan einer eingehängten Unter-Anwendung läuft nie; den Sitzungsverwalter
+    # des MCP-Servers muss deshalb die Hauptanwendung starten.
+    async with mcp_server.session_manager.run():
+        yield
 
 
 # Die eingebauten Beschreibungsrouten hingen an keiner Abhängigkeit. Sie sind abgeschaltet
@@ -127,23 +138,41 @@ async def create_job(
         files = [item for item in form.getlist("files") if not isinstance(item, str)]
         if not files:
             raise HTTPException(400, "no files uploaded")
-        names = [_upload_name(upload.filename) for upload in files]
-        job = await _new_job(owner=principal.subject, **options)
-        job_in = OUTPUT_DIR / job.id / "in"
-        job_out = OUTPUT_DIR / job.id / "out"
-        job_in.mkdir(parents=True, exist_ok=True)
-        job_out.mkdir(parents=True, exist_ok=True)
-        for upload, name in zip(files, names):
-            with (job_in / name).open("wb") as fh:
-                shutil.copyfileobj(upload.file, fh)
+        job = await submit_job(
+            request, principal, options, [(upload.filename, upload.file) for upload in files]
+        )
+    return {"job_id": job.id}
+
+
+async def submit_job(
+    request: Request,
+    principal: Principal,
+    options: dict[str, object],
+    sources: list[tuple[str | None, BinaryIO]],
+    **audit_fields: object,
+) -> Job:
+    """Legt einen Job für hochgeladene Dateien an und startet ihn.
+
+    Die eine Stelle dafür: Die Route `POST /jobs` und das MCP-Werkzeug rufen beide hierher.
+    Die Namen werden geprüft, bevor der Job entsteht.
+    """
+    names = [_upload_name(name) for name, _ in sources]
+    job = await _new_job(owner=principal.subject, **options)
+    job_in = OUTPUT_DIR / job.id / "in"
+    job_out = OUTPUT_DIR / job.id / "out"
+    job_in.mkdir(parents=True, exist_ok=True)
+    job_out.mkdir(parents=True, exist_ok=True)
+    for (_, source), name in zip(sources, names):
+        with (job_in / name).open("wb") as fh:
+            shutil.copyfileobj(source, fh)
     await registry.update(
         job.id,
         input_paths=[str(p) for p in sorted(job_in.iterdir())],
         output_dir=str(job_out),
     )
-    _audit("job.create", request, principal, job_id=job.id, profile=job.profile, files=names)
+    _audit("job.create", request, principal, job_id=job.id, profile=job.profile, files=names, **audit_fields)
     asyncio.create_task(_run_job(job.id))
-    return {"job_id": job.id}
+    return job
 
 
 @app.post("/jobs/ingest-folder", openapi_extra=_form_schema(with_files=False))
@@ -322,7 +351,10 @@ async def get_job(
 async def list_files(
     job_id: str, request: Request, principal: Principal = Depends(require_scope(SCOPE_READ))
 ) -> list[str]:
-    job = await _job_for(job_id, request, principal)
+    return output_files(await _job_for(job_id, request, principal))
+
+
+def output_files(job: Job) -> list[str]:
     out = Path(job.output_dir)
     # Ohne eingetragenen Ausgabeordner wäre `Path("")` das Arbeitsverzeichnis des Prozesses.
     if not job.output_dir or not out.exists():
@@ -334,11 +366,8 @@ async def list_files(
     )
 
 
-@app.get("/jobs/{job_id}/files/{name:path}")
-async def download_file(
-    job_id: str, name: str, request: Request, principal: Principal = Depends(require_scope(SCOPE_READ))
-) -> FileResponse:
-    job = await _job_for(job_id, request, principal)
+def output_file(job: Job, name: str) -> tuple[Path, str]:
+    """Der Pfad einer Ausgabedatei und ihr Name relativ zum Ausgabeordner des Jobs."""
     if not job.output_dir:
         # Ein Job, dessen Ausgabeordner noch nicht eingetragen ist, hätte sonst das
         # Arbeitsverzeichnis des Prozesses als Wurzel.
@@ -346,11 +375,33 @@ async def download_file(
     root = Path(job.output_dir).resolve()
     candidate = (root / name).resolve()
     try:
-        candidate.relative_to(root)
+        relative = candidate.relative_to(root)
     except ValueError:
         raise HTTPException(400, "invalid path")
     if not candidate.is_file():
         raise HTTPException(404, "file not found")
-    _audit("file.download", request, principal, job_id=job.id, file=str(candidate.relative_to(root)).replace("\\", "/"))
+    return candidate, str(relative).replace("\\", "/")
+
+
+@app.get("/jobs/{job_id}/files/{name:path}")
+async def download_file(
+    job_id: str, name: str, request: Request, principal: Principal = Depends(require_scope(SCOPE_READ))
+) -> FileResponse:
+    job = await _job_for(job_id, request, principal)
+    candidate, relative = output_file(job, name)
+    _audit("file.download", request, principal, job_id=job.id, file=relative)
     # Die Ausgabe stammt aus fremden Dokumenten: Der Browser soll den Typ nicht selbst raten.
     return FileResponse(candidate, headers={"X-Content-Type-Options": "nosniff"})
+
+
+if MCP_ENABLED:
+    # Später Import: Ohne das Extra [mcp] bleibt die Weboberfläche lauffähig, solange
+    # MCP_ENABLED aus ist.
+    try:
+        from . import mcp_server as _mcp_module
+    except ImportError as exc:
+        raise RuntimeError("MCP_ENABLED is set, but the 'mcp' extra is not installed") from exc
+
+    mcp_server, _mcp_app = _mcp_module.build()
+    app.mount(_mcp_module.MOUNT_PATH, _mcp_app)
+    app.router.routes.append(Route(_mcp_module.MOUNT_PATH, endpoint=_mcp_module.WithoutSlash(_mcp_app)))
