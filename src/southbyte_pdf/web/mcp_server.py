@@ -4,10 +4,12 @@ from __future__ import annotations
 import base64
 import binascii
 import io
+import logging
 import os
 from typing import Any
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 # Dieses Modul lädt nur, wenn MCP_ENABLED an ist; das SDK darf deshalb oben stehen. Die
 # Werkzeuge brauchen `Context` als auflösbare Annotation.
@@ -112,11 +114,28 @@ def _job_view(job: Any) -> dict[str, Any]:
     return {key: data[key] for key in ("id", "status", "profile", "ocr", "error", "created_at", "finished_at")}
 
 
+def _server_without_root_logging() -> MCPServer:
+    """Legt den Server an, ohne dass das SDK den Wurzel-Logger des Prozesses einrichtet.
+
+    Sonst stünde jede Prüfspur-Zeile doppelt im Protokoll. Ab SDK 2.4 genügt
+    `log_level=None`. Python 3.10 bekommt höchstens SDK 2.3, das `None` ablehnt und immer
+    `logging.basicConfig` ruft; dort wird der Wurzel-Logger danach zurückgesetzt.
+    """
+    try:
+        return MCPServer("southbyte-pdf", version=__version__, instructions=INSTRUCTIONS, log_level=None)
+    except ValidationError:
+        root = logging.getLogger()
+        handlers, level = list(root.handlers), root.level
+        try:
+            return MCPServer("southbyte-pdf", version=__version__, instructions=INSTRUCTIONS)
+        finally:
+            root.handlers[:] = handlers
+            root.setLevel(level)
+
+
 def build() -> tuple[MCPServer, ASGIApp]:
     """Legt den MCP-Server an und gibt ihn mit seiner eingehängten ASGI-Anwendung zurück."""
-    # `log_level=None`: Das SDK richtete sonst den Wurzel-Logger des Prozesses ein, und
-    # jede Prüfspur-Zeile stünde doppelt im Protokoll.
-    server = MCPServer("southbyte-pdf", version=__version__, instructions=INSTRUCTIONS, log_level=None)
+    server = _server_without_root_logging()
 
     async def _job(job_id: str, request: Request, principal: Principal) -> Any:
         try:

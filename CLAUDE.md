@@ -83,8 +83,10 @@ Es gelten die southbyte-Hausregeln (Skills `southbyte:southbyte-hausregeln`,
   `submit_job`, `_job_for`, `output_files` und `output_file` aus `app.py`. Der Wächter
   `_Guard` prüft das Recht, bevor das SDK die Anfrage sieht; jedes Werkzeug holt den
   Aufrufer über `_caller(ctx, <Recht>, <Name>)`. Ein neues Werkzeug braucht das auch,
-  dazu seinen Fall in `tests/test_mcp.py`. `MCPServer` bekommt `log_level=None`, sonst
-  richtet das SDK den Wurzel-Logger ein und die Prüfspur steht doppelt im Protokoll.
+  dazu seinen Fall in `tests/test_mcp.py`. `MCPServer` entsteht nur über
+  `_server_without_root_logging`, sonst richtet das SDK den Wurzel-Logger ein und die
+  Prüfspur steht doppelt im Protokoll. Python 3.10 bekommt höchstens SDK 2.3, das
+  `log_level=None` nicht kennt; die Funktion setzt den Wurzel-Logger dort zurück.
 - **Optionale Abhängigkeiten werden in Funktionen importiert** (`jwt`, `redis.asyncio`,
   `yaml`, das ganze Paket `enrich` aus `web/app.py`). Nicht auf Modulebene heben — die
   reine Extraktions-Installation hängt daran.
