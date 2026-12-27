@@ -9,7 +9,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 # README und LICENSE braucht hatchling für die Paket-Metadaten.
 COPY pyproject.toml README.md LICENSE /app/
 COPY src /app/src
-RUN pip install --upgrade pip && pip install ".[ocr,enrich,auth,redis]"
+RUN pip install --upgrade pip && pip install ".[ocr,enrich,auth,redis,mcp]"
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \

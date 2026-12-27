@@ -79,6 +79,40 @@ handlers if the root logger has any. It records `job.create`, `job.ingest_folder
 address, which behind a proxy is the proxy. Tokens and document content are never logged;
 uploaded file names are. Status polling and the job list are not recorded.
 
+## MCP endpoint
+
+`MCP_ENABLED=true` mounts a [Model Context Protocol](https://modelcontextprotocol.io)
+server at `/mcp` (Streamable HTTP, stateless, JSON responses). It needs the `mcp` extra;
+with the variable set and the extra missing, the service does not start.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `MCP_ENABLED` | `false` | Mounts the MCP server at `/mcp`. |
+| `MCP_ALLOWED_HOSTS` | *(empty)* | Accepted `Host` headers, comma-separated, for example `pdf.example.org` or `api:8080`; `name:*` allows any port. Empty accepts only `127.0.0.1`, `localhost` and `[::1]`; any other host answers `421`. |
+| `MCP_ALLOWED_ORIGINS` | *(empty)* | Accepted `Origin` headers for browser clients, comma-separated. Requests without an `Origin`, as server-side clients send them, are not affected. |
+| `MCP_MAX_REQUEST_MB` | `32` | Largest MCP request. A PDF travels base64-encoded inside the request, so the largest PDF is about three quarters of this. |
+
+| Tool | Permission | Does |
+|---|---|---|
+| `submit_pdf(filename, content_base64, profile, ocr)` | `pdf:write` | Starts a job for one PDF and returns its id. |
+| `list_jobs()` | `pdf:read` | The caller's jobs. |
+| `get_job(job_id)` | `pdf:read` | Status of one job. |
+| `list_files(job_id)` | `pdf:read` | Names of the output files. |
+| `read_file(job_id, name, offset)` | `pdf:read` | Up to 100,000 characters of a text output file; `next_offset` continues. Binary files and files over 64 MB stay on `GET /jobs/{id}/files/{name}`. |
+
+The endpoint uses the same check as the REST routes: the same bearer token, the same
+three permissions, the same ownership rule and the same audit log (entries carry
+`"via": "mcp"`). A request without a valid token is answered `401` before it reaches the
+MCP server. Enrichment and `ingest-folder` are not offered over MCP.
+
+Clients connect to `https://<host>/mcp` and send the user's token as
+`Authorization: Bearer …`. In Open WebUI that is an MCP (Streamable HTTP) tool server
+with auth type *OAuth*; in LibreChat an `mcpServers` entry of `type: streamable-http`
+with `Authorization: 'Bearer {{LIBRECHAT_OPENID_ACCESS_TOKEN}}'`. Both descriptions come
+from the clients' documentation and have not been tested here against a running
+instance. The token must carry this service's audience, so the identity provider has to
+issue the chat client's tokens for it as well.
+
 ## Job registry
 
 | Variable | Default | Meaning |
@@ -110,9 +144,10 @@ no endpoint.
 | `enrich` | `openai`, `pyyaml` | `southbyte-pdf-enrich` and enrichment in web jobs |
 | `auth` | `pyjwt[crypto]` | Bearer-token verification |
 | `redis` | `redis` | The Redis job registry |
+| `mcp` | `mcp` (the MCP Python SDK, 2.x) | The MCP endpoint at `/mcp` |
 | `dev` | pytest, fakeredis, httpx, … | The test suite; install together with `enrich` |
 
-The image installs `ocr`, `enrich`, `auth` and `redis`.
+The image installs `ocr`, `enrich`, `auth`, `redis` and `mcp`.
 
 ## Containers
 

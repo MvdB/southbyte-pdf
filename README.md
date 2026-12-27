@@ -71,6 +71,11 @@ docker build -f docker/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse --short
 docker run --rm -p 8080:8080 -v "$PWD/data/out:/data/out" -e ENABLE_OCR=true southbyte-pdf:latest
 ```
 
+To use it from a chat interface such as Open WebUI or LibreChat, set `MCP_ENABLED=true`:
+the service then also speaks the Model Context Protocol at `/mcp`, with the same tokens,
+permissions and per-user jobs as the API
+([docs/configuration.md](docs/configuration.md#mcp-endpoint)).
+
 There is no published image; you build it yourself. Every variable, the sidecar layout and
 the compose overlays for Redis, vLLM and Ollama: [docs/configuration.md](docs/configuration.md).
 

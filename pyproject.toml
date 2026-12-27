@@ -20,6 +20,7 @@ ocr = ["opendataloader-pdf[hybrid]>=2.2.1"]
 enrich = ["openai>=1.60", "pyyaml>=6.0"]
 auth = ["pyjwt[crypto]>=2.8"]
 redis = ["redis>=5"]
+mcp = ["mcp>=2,<3"]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.23",
@@ -27,6 +28,7 @@ dev = [
     "pyjwt[crypto]>=2.8",
     "fakeredis>=2.21",
     "redis>=5",
+    "mcp>=2,<3",
 ]
 
 [project.scripts]

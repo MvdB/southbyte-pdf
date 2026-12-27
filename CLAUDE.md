@@ -78,6 +78,15 @@ Es gelten die southbyte-Hausregeln (Skills `southbyte:southbyte-hausregeln`,
 - **Die Prüfspur enthält nie ein Token.** `audit.record` schreibt JSON-Zeilen auf den
   Logger `southbyte_pdf.audit`; jede neue Route, die etwas anlegt oder herausgibt, und
   jede Abweisung gehören hinein.
+- **MCP ist eine zweite Tür, kein zweiter Dienst.** `web/mcp_server.py` (nur mit
+  `MCP_ENABLED=true` geladen, Extra `[mcp]`) enthält keine Job-Logik: Die Werkzeuge rufen
+  `submit_job`, `_job_for`, `output_files` und `output_file` aus `app.py`. Der Wächter
+  `_Guard` prüft das Recht, bevor das SDK die Anfrage sieht; jedes Werkzeug holt den
+  Aufrufer über `_caller(ctx, <Recht>, <Name>)`. Ein neues Werkzeug braucht das auch,
+  dazu seinen Fall in `tests/test_mcp.py`. `MCPServer` entsteht nur über
+  `_server_without_root_logging`, sonst richtet das SDK den Wurzel-Logger ein und die
+  Prüfspur steht doppelt im Protokoll. Python 3.10 bekommt höchstens SDK 2.3, das
+  `log_level=None` nicht kennt; die Funktion setzt den Wurzel-Logger dort zurück.
 - **Optionale Abhängigkeiten werden in Funktionen importiert** (`jwt`, `redis.asyncio`,
   `yaml`, das ganze Paket `enrich` aus `web/app.py`). Nicht auf Modulebene heben — die
   reine Extraktions-Installation hängt daran.
@@ -123,6 +132,9 @@ Extra `ocr` ist mehrere GB groß — die Dauer vorher abstimmen.
 - `tests/test_auth.py` patcht die Konstanten des Moduls `auth` mit `monkeypatch.setattr`.
   `auth` nie neu laden — das hat schon einmal Zustand zwischen Testmodulen verschleppt und
   die CI gebrochen.
+- `tests/test_mcp.py` nutzt die Fixture `mcp_client`: `web_client` mit `MCP_ENABLED` und
+  laufendem Lifespan (ohne ihn fehlt der Sitzungsverwalter). Die Basisadresse braucht
+  einen Port (`localhost:8080`), sonst weist die Host-Prüfung des SDK die Anfrage ab.
 - `enrich` wird erst in `_run_job` importiert: `southbyte_pdf.enrich.pipeline.enrich`
   patchen, keinen Namen an `app`.
 - `tests/test_version.py` prüft die Kette der Versionsanzeige bis `/health` und `--version`
